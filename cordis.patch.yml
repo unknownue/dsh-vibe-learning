@@ -1,0 +1,37 @@
+# dsh-vibe-learning bundle patch: the Vibe Learning panel.
+#
+# One row owns both halves:
+#   - Host: serves the upstream learning pages under /dsh-vibe-learning,
+#     keeps projects and Q&A under $DSH_HOME/vibe-learning, streams answers
+#     from ctx.llm, prepares a new topic (title / brief / sources / starters)
+#     on creation, and registers the vibe_learning_* agent tools.
+#   - Client: the 学习 panel in the left sidebar; the panel hosts the upstream
+#     page in an iframe so the tuned UI and its DOM regression net stay intact.
+#
+# Options are read at activation, so changing them takes a Host reload.
+- insert:
+    - id: vibe-learning
+      name: 'dsh-vibe-learning'
+      config:
+        # Empty provider/model = the current agent default selection.
+        provider: ''
+        model: ''
+        # Empty = the model's own default reasoning effort.
+        reasoningEffort: ''
+        # A tutor answer is a few hundred tokens, but reasoning counts here too:
+        # a reasoning-only budget produces an empty answer.
+        maxTokens: 12000
+        # One answer is a long, careful one; the tutor scrolls SVG mid-stream.
+        timeoutMs: 180000
+        # off | web — run one web search + fetch at topic creation.
+        research: 'web'
+        # Reject non-loopback HTTP peers, then apply the composition trust fence.
+        loopbackOnly: true
+        # Register vibe_learning_list / create / link for the agent.
+        tools: true
+        # Add one short sentence about the panel to the model system prompt.
+        promptSection: true
+        # Empty = $DSH_HOME/vibe-learning.
+        dataDir: ''
+        # iframe | window
+        embed: 'iframe'

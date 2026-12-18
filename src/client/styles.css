@@ -1,0 +1,81 @@
+/* dsh-vibe-learning: the panel shell only.
+   The learning app inside the iframe has its own complete stylesheet
+   (assets/template.html, assets/home.html); never restyle it from here.
+   Colors come from DSH theme tokens, with literal fallbacks so the shell still
+   reads correctly before the tokens resolve. */
+
+.dvl-root {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base, #101010);
+}
+
+/* The app is the panel: no padding, no rounded frame, no second scrollbar. */
+.dvl-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  display: block;
+  background: var(--dsw-alias-bg-base, #101010);
+}
+
+.dvl-fallback {
+  margin: auto;
+  max-width: 420px;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+  color: var(--dsw-alias-label-primary, #f2f2f2);
+  font: 14px/1.6 var(--dsh-font-family-text, "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif);
+}
+
+.dvl-fallback-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dvl-fallback-hint {
+  color: var(--dsw-alias-label-secondary, #b6b6b6);
+  font-size: 13px;
+}
+
+.dvl-fallback-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.dvl-btn {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--dsw-alias-border-l1, #2c2c2c);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1, #161616);
+  color: var(--dsw-alias-label-primary, #f2f2f2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.dvl-btn:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgb(255 255 255 / 6%));
+}
+
+.dvl-btn-solid {
+  border-color: transparent;
+  background: var(--dsw-alias-brand-primary, #4d9bff);
+  color: var(--dsw-alias-label-inverse, #0b0b0b);
+}
+
+.dvl-btn-solid:hover {
+  background: var(--dsw-alias-brand-primary, #4d9bff);
+  filter: brightness(1.08);
+}

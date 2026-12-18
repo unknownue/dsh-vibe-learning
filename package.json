@@ -1,0 +1,61 @@
+{
+  "name": "dsh-vibe-learning",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vibe Learning inside DSH: ask one sentence, the tutor answers while drawing a diagram; the learning panel keeps notes, marks, retells and mind models on this machine.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "assets",
+    "cordis.patch.yml",
+    "docs",
+    "locale",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.19.0",
+    "dsh": "^0.3.0-alpha.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "build:client": "node esbuild.config.mjs client",
+    "build:host": "node esbuild.config.mjs host",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.host.json",
+    "test": "node esbuild.config.mjs host && node --test lib/test/",
+    "verify:client": "node scripts/verify-client.mjs",
+    "verify:dom": "node scripts/verify-dom.mjs",
+    "verify": "node esbuild.config.mjs && tsc --noEmit && tsc -p tsconfig.host.json && node scripts/verify-client.mjs && node --test lib/test/ && node scripts/verify-dom.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3"
+  }
+}

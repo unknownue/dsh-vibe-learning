@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "title": "Learning",
+    "description": "Ask one sentence, the tutor answers while drawing the model behind it; asks and notes stay on this machine, and any unclear passage can be selected for a follow-up or retold in your own words.",
+    "detail": "docs/DETAIL.md"
+  },
+  "panel": "Learning",
+  "frame": {
+    "title": "Learning",
+    "loading": "Opening the learning page…",
+    "failed": "The learning page did not load in this panel",
+    "failedHint": "The local service may be down, or this panel cannot embed pages.",
+    "openWindow": "Open in a new window",
+    "retry": "Retry",
+    "embedNote": "Opened in a new window instead"
+  }
+}
