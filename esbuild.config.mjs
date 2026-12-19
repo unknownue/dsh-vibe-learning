@@ -89,6 +89,7 @@ if (want("host")) {
       "src/host/test/prepare.test.ts",
       "src/host/test/routes.test.ts",
       "src/host/test/tools.test.ts",
+      "src/host/test/storage-settings.test.ts",
     ],
     outbase: "src/host",
     outdir: "lib",

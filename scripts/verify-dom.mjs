@@ -60,6 +60,10 @@ const fixture = {
     { t: 'text', md: '一句话回答，带 **加粗** 和 `代码`。' },
     // 自己画的图：带箭头 marker（id 会被改名）、一段混进来的脚本和外部图片（要被去掉）
     { t: 'view', kind: 'draw', title: '自己画的图', alt: '两个框，一个箭头', svg: '<svg viewBox="0 0 720 200" width="720" height="200"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs><rect x="20" y="60" width="200" height="80" rx="10" style="fill:var(--accent-soft);stroke:var(--accent)"/><text x="120" y="106" text-anchor="middle" font-size="16">你的电脑</text><line x1="220" y1="100" x2="480" y2="100" style="stroke:var(--accent);stroke-width:2" marker-end="url(#arrow)"/><rect x="480" y="60" width="220" height="80" rx="10" style="fill:var(--sheet);stroke:var(--ink-3)"/><text x="590" y="106" text-anchor="middle" font-size="16">claude.ai</text><script>window.__BAD = 1</script><image href="http://example.com/x.png" x="0" y="0" width="10" height="10"/><rect onclick="window.__BAD = 2" x="0" y="0" width="5" height="5"/></svg>' },
+    // 模型画图偶尔把两段字压在一起、或先写字再画格子把字盖住：页面要把压住的那段挪到空位，没压着的不动
+    { t: 'view', kind: 'draw', title: '压在一起的字会自己让开', alt: '两段字一开始叠在一起，一个标签被后画的格子盖住，一行字出到图外', svg: '<svg viewBox="0 0 720 240"><text x="20" y="40" font-size="16">一段很长很长的说明文字会和右边那段字压在一起</text><text x="120" y="44" font-size="16">右边的短标题</text><text x="26" y="95" font-size="16">会被格子盖住的标签</text><rect x="20" y="70" width="220" height="60" style="fill:var(--accent-soft);stroke:var(--accent)"/><text x="20" y="200" font-size="16">底下这行本来就不压着什么</text><text x="640" y="220" font-size="16">出到图右边的文字</text></svg>' },
+    // 数据图：只给图型、轴名和几组数；坐标轴、刻度、图例、配色由页面里的 Vega-Lite 排
+    { t: 'view', kind: 'chart', chart: 'line', title: '数据图：两条线随横轴怎么变', alt: '两条折线，甲从 1 涨到 4，乙先平后降', x: '时间 / 秒', y: '距离 / 米', series: [{ name: '甲', points: [[0, 1], [1, 2], [2, 3], [3, 4]] }, { name: '乙', points: [[0, 4], [1, 4], [2, 2], [3, 1]] }], note: '甲一直涨，乙先平后降。' },
     { t: 'view', kind: 'tree', title: '组成', root: { name: '一个很长很长的根节点名字用来测试换行', note: '一句很长的说明文字，看看会不会把框撑破，再长一点再长一点', children: [{ name: '子一', note: '说明', mark: true }, { name: '子二', children: [{ name: '孙一' }, { name: '孙二' }] }] } },
     { t: 'view', kind: 'web', center: { name: '中心概念', note: '说明' }, links: ['contains', 'partOf', 'isa', 'needs', 'causes', 'contrast', 'extends', 'example'].map((rel, i) => ({ name: '相关概念 ' + (i + 1), rel, note: '一句说明' })) },
     { t: 'view', kind: 'flow', title: '时序图', actors: [{ id: 'a', name: '浏览器' }, { id: 'b', name: '家里的路由器' }, { id: 'c', name: '网站的服务器' }, { id: 'd', name: 'claude.ai' }], steps: [{ title: '交给路由器', body: '目的地不在家里的网络里，浏览器把请求交给路由器', from: 'a', to: 'b' }, { title: '查路由表', body: '按路由表决定下一站交给谁', at: 'b' }, { title: '加密发出', body: '一句比较长的说明文字，用来测试换行会不会把格子撑破，再长一点', from: 'b', to: 'c' }, { title: '再转一站', from: 'c', to: 'd' }, { title: '原路送回', body: '说明', from: 'd', to: 'a' }] },
@@ -101,7 +105,7 @@ const retells = [
 ];
 const qas = [fixture].concat(notes, retells);
 const DATA = { qa: qas };
-const KINDS = ['draw', 'steps', 'tree', 'web', 'flow', 'compare', 'cause', 'analogy', 'layers', 'instance', 'timeline', 'scale', 'formula'];
+const KINDS = ['draw', 'steps', 'tree', 'web', 'flow', 'compare', 'cause', 'analogy', 'layers', 'instance', 'timeline', 'scale', 'formula', 'chart'];
 
 const probe = `<script>
 window.__VL_DATA = ${JSON.stringify(DATA).replace(/</g, '\\u003c')};
@@ -170,6 +174,14 @@ const runner = `<script>
       if (svg.querySelector('script, image, foreignObject, [onclick]')) out.push({ where, kind: '画的图里脚本或外部资源没去掉', detail: '' });
       for (const m of svg.querySelectorAll('[marker-end]')) { const id = (m.getAttribute('marker-end').match(/#([^)]+)/) || [])[1]; if (!id || !svg.querySelector('[id="' + id + '"]')) out.push({ where, kind: '画的图里箭头找不到', detail: id || '' }); }
       if (svg.getBoundingClientRect().width > svg.closest('.view-fig').getBoundingClientRect().width + 2) out.push({ where, kind: '画的图比回答区宽', detail: '' });
+      // 图里的字不许压在一起、也不许被挪出图：模型把字摆重了，页面会自己把压住的那段挪开（relaxDrawings）
+      const sr = svg.getBoundingClientRect();
+      const tb = [...svg.querySelectorAll('text')].filter((t) => { const cs = getComputedStyle(t); return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0'; }).map((t) => ({ t, r: t.getBoundingClientRect() })).filter((x) => x.r.width > 1 && x.r.height > 1);
+      for (let i = 0; i < tb.length; i++) for (let j = i + 1; j < tb.length; j++) {
+        const a = tb[i].r, b = tb[j].r;
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) out.push({ where, kind: '图上的字压在一起', detail: text(tb[i].t) + ' / ' + text(tb[j].t) });
+      }
+      for (const x of tb) if (x.r.left < sr.left - 2 || x.r.right > sr.right + 2 || x.r.top < sr.top - 2 || x.r.bottom > sr.bottom + 2) out.push({ where, kind: '图上的字出了图', detail: text(x.t) });
     }
     if (window.__BAD) out.push({ where, kind: '画的图里的脚本跑起来了', detail: '' });
     pageScroll(where);
@@ -217,6 +229,67 @@ const runner = `<script>
   };
   const steps = [
     () => checkStream(),
+    () => {
+      // 压在一起的字：页面把压住的那段挪开了，没压着的那行没动
+      const fig = [...sample().querySelectorAll('.view-fig')].find((f) => f.textContent.includes('右边的短标题'));
+      if (!fig) { out.push({ where: '压字', kind: '压字的样例图没画出来', detail: '' }); return; }
+      const txt = (s) => [...fig.querySelectorAll('text')].find((t) => t.textContent.includes(s));
+      const keep = txt('底下这行本来就不压着什么');
+      if (!keep || keep.getAttribute('x') !== '20' || keep.getAttribute('y') !== '200') out.push({ where: '压字', kind: '没压着的字被挪了', detail: keep ? keep.getAttribute('x') + ',' + keep.getAttribute('y') : '' });
+      const moved = txt('右边的短标题');
+      if (moved && moved.getAttribute('x') === '120' && moved.getAttribute('y') === '44') out.push({ where: '压字', kind: '压在一起的两段字没让开', detail: '' });
+      const label = txt('会被格子盖住的标签');
+      const rect = fig.querySelector('rect');
+      if (label && rect) {
+        const a = label.getBoundingClientRect(), b = rect.getBoundingClientRect();
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) out.push({ where: '压字', kind: '被格子盖住的标签没挪出来', detail: '' });
+      }
+      const edge = txt('出到图右边的文字');
+      const sr = fig.querySelector('svg').getBoundingClientRect();
+      const er = edge && edge.getBoundingClientRect();
+      if (edge && (er.right > sr.right + 2 || er.left < sr.left - 2)) out.push({ where: '压字', kind: '出到图外的字没拉回来', detail: '' });
+    },
+    () => {
+      // 答案卡片缩放：− / + / 滑杆 / 点百分比复位；卡片宽的高的按同一比例变、不会重排，侧栏备注卡片仍对得准
+      const a = sample();
+      const zr = document.getElementById('zoom-range'), zval = document.getElementById('zoom-reset');
+      const zi = document.getElementById('zoom-in'), zo = document.getElementById('zoom-out');
+      if (!zr || !zval || !zi || !zo) { out.push({ where: '缩放', kind: '顶栏没有缩放控件', detail: '' }); return; }
+      const mid = () => { const r = a.getBoundingClientRect(); return { w: r.width, h: r.height }; };
+      const base = mid();
+      if (zval.textContent !== '100%' || zr.value !== '100') out.push({ where: '缩放', kind: '一开始不是 100%', detail: zval.textContent + ' / ' + zr.value });
+      zr.value = '80'; zr.dispatchEvent(new Event('input', { bubbles: true }));
+      const at80 = mid();
+      if (zval.textContent !== '80%') out.push({ where: '缩放', kind: '滑杆拖到 80%，百分比没跟着变', detail: zval.textContent });
+      if (!(Math.abs(at80.w / base.w - 0.8) < 0.06 && Math.abs(at80.h / base.h - 0.8) < 0.08)) out.push({ where: '缩放', kind: '缩到 80%，卡片没有按同一比例变小（或重排了）', detail: '宽 ' + (at80.w / base.w).toFixed(2) + ' / 高 ' + (at80.h / base.h).toFixed(2) });
+      const cm = document.querySelector('#main .cm[data-t="zz-t1"]');
+      const card = document.querySelector('#rail .card[data-t="zz-t1"]');
+      if (wide() && cm && card && Math.abs(card.getBoundingClientRect().top - cm.getBoundingClientRect().top) > 40) out.push({ where: '缩放', kind: '缩到 80%，侧栏备注卡片对不准引用的那段', detail: Math.round(card.getBoundingClientRect().top - cm.getBoundingClientRect().top) + 'px' });
+      zo.click();
+      if (zval.textContent !== '75%' || localStorage.getItem('dvl-zoom') !== '75') out.push({ where: '缩放', kind: '点「−」没减 5%，或没记在本机', detail: zval.textContent + ' / ' + localStorage.getItem('dvl-zoom') });
+      zi.click(); zi.click();
+      if (zval.textContent !== '85%') out.push({ where: '缩放', kind: '点「+」没加 5%', detail: zval.textContent });
+      zr.value = '50'; zr.dispatchEvent(new Event('input', { bubbles: true }));
+      if (!zo.disabled) out.push({ where: '缩放', kind: '到最小 50% 了「−」还能点', detail: '' });
+      zr.value = '200'; zr.dispatchEvent(new Event('input', { bubbles: true }));
+      if (!zi.disabled) out.push({ where: '缩放', kind: '到最大 200% 了「+」还能点', detail: '' });
+      zval.click();
+      if (zval.textContent !== '100%' || localStorage.getItem('dvl-zoom') !== '100') out.push({ where: '缩放', kind: '点百分比没回到 100%', detail: zval.textContent });
+      if (Math.abs(mid().w - base.w) > 1 || Math.abs(mid().h - base.h) > 1) out.push({ where: '缩放', kind: '回到 100% 后卡片大小没复原', detail: '' });
+      checkStream('缩放以后');
+    },
+    () => {
+      // 数据图：Vega-Lite 画的 SVG 出来了，轴名、系列名、note 都在；宽度不出回答区
+      const fig = sample().querySelector('.v-chart');
+      if (!fig) { out.push({ where: '数据图', kind: '数据图没画出来', detail: '' }); return; }
+      const svg = fig.querySelector('.cht svg');
+      if (!svg) { out.push({ where: '数据图', kind: '数据图没有 SVG（图表库没画出来？）', detail: fig.textContent.trim().slice(0, 60) }); return; }
+      const t = svg.textContent || '';
+      for (const want of ['时间 / 秒', '距离 / 米', '甲', '乙']) if (!t.includes(want)) out.push({ where: '数据图', kind: '数据图里少了文字', detail: want });
+      if (!fig.textContent.includes('甲一直涨')) out.push({ where: '数据图', kind: '数据图下面的 note 没显示', detail: '' });
+      if (svg.getBoundingClientRect().width > fig.getBoundingClientRect().width + 2) out.push({ where: '数据图', kind: '数据图比回答区宽', detail: '' });
+      if (svg.querySelectorAll('path, line, rect').length < 4) out.push({ where: '数据图', kind: '数据图里没有画出来的东西', detail: '' });
+    },
     () => {
       // 一张图分几页亮出来：只有一张图；第一页只有底子，翻一页多一样，只在第 2 页的那圈到第 3 页藏起来；最后停在第 2 页，看重画后还在不在
       const st = layer();
@@ -330,6 +403,7 @@ const runner = `<script>
       // 标记过一次，页面整个重画了：一张图分几页亮的那块还停在第 2 页
       const st = layer();
       if (st && layerShown(st) !== '亮亮暗') out.push({ where: '一张图分几页亮', kind: '页面重画后没停在翻到的那一页', detail: layerShown(st) });
+      if (!document.querySelector('#stream .v-chart .cht svg')) out.push({ where: '数据图', kind: '页面重画后数据图没回来', detail: '' });
       saysKept('标记以后');
       const bar = document.getElementById('selbar');
       if (bar.hidden) { out.push({ where: '选中', kind: '在图里选中文字后没出工具条', detail: '' }); return; }
@@ -711,7 +785,7 @@ let total = 0;
 for (const [label, size] of [['宽屏', '1500,900'], ['中等窗口', '1143,1000'], ['大屏', '2048,1100'], ['手机', '390,844']]) {
   let dom = '';
   try {
-    dom = execFileSync(chrome, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--window-size=${size}`, '--virtual-time-budget=20000', '--dump-dom', 'file://' + file],
+    dom = execFileSync(chrome, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--window-size=${size}`, '--virtual-time-budget=60000', '--dump-dom', 'file://' + file],
       { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], timeout: 120000 });
   } catch (e) {
     console.error(`${label}：Chrome 没跑完（${e.message.split('\n')[0]}）`);
@@ -723,7 +797,7 @@ for (const [label, size] of [['宽屏', '1500,900'], ['中等窗口', '1143,1000
   const issues = JSON.parse(m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
   const seen = new Set();
   const uniq = issues.filter((x) => { const k = x.where + x.kind + x.detail; if (seen.has(k)) return false; seen.add(k); return true; });
-  if (!uniq.length) { console.log(`${label}（${size.replace(',', '×')}）：没问题。自己画的图和现成格式都画出来了，边讲边画的图话在图里、翻过去变淡；备注对齐、能点开、单击能展开成整页、能标颜色；左边的目录只列页、一页一行、备注页缩进、不贴正文；没有备注的页在窗口正中，大窗口里跟着放大；能标记、能取消标记、问题里也能标记、能加新备注；地图一页一块、能跳，标记在地图里、点了能跳到那处标记，按住右键能拖动地图；「返回」能一步步退回去，往上走不多记步，直接打开的备注页一层层往上，退到头带人出项目；复述图标、复述页、收进思维模型、复述合集、新开复述都对；备注能删，点两下才删，连同下面挂着的一起删。`); continue; }
+  if (!uniq.length) { console.log(`${label}（${size.replace(',', '×')}）：没问题。自己画的图和现成格式都画出来了，边讲边画的图话在图里、翻过去变淡；备注对齐、能点开、单击能展开成整页、能标颜色；左边的目录只列页、一页一行、备注页缩进、不贴正文；没有备注的页在窗口正中，大窗口里跟着放大；能标记、能取消标记、问题里也能标记、能加新备注；地图一页一块、能跳，标记在地图里、点了能跳到那处标记，按住右键能拖动地图；「返回」能一步步退回去，往上走不多记步，直接打开的备注页一层层往上，退到头带人出项目；复述图标、复述页、收进思维模型、复述合集、新开复述都对；备注能删，点两下才删，连同下面挂着的一起删；图上压在一起的字会自己让开、出到图外的字会拉回来，没压着的不动；答案卡片能调大小（−/+ 每次 5%、滑杆 50–200%、点百分比回 100%、Ctrl+滚轮），缩小时备注卡片还对得准；数据图（chart）用 Vega-Lite 画出来、轴名和图例都在，页面重画后还在。`); continue; }
   total += uniq.length;
   console.log(`${label}（${size.replace(',', '×')}）：${uniq.length} 处问题`);
   for (const x of uniq) console.log(`- [${x.where}] ${x.kind}${x.detail ? '：' + x.detail : ''}`);

@@ -19,6 +19,7 @@ export const KINDS = [
   "timeline",
   "scale",
   "formula",
+  "chart",
 ] as const;
 
 /** Relations the concept map (`web`) understands. */
@@ -188,4 +189,27 @@ function checkBlock(block: Block, at: string, warnings: string[]): void {
     bad("items 的 value 要是数字");
   }
   if (kind === "formula" && !text(block.tex)) bad("要有 tex");
+  if (kind === "chart") {
+    // 数据图：模型只给图型、轴名和几组数；坐标轴、刻度、图例由页面里的 Vega-Lite 排
+    if (!["bar", "line", "area", "scatter"].includes(String(block.chart ?? ""))) bad("chart 只能是 bar / line / area / scatter");
+    const series = array<Record<string, unknown>>(block.series);
+    if (series.length === 0) bad("series 不能为空");
+    if (series.length > 4) bad("series 最多 4 条");
+    let count = 0;
+    for (const [i, s] of series.entries()) {
+      const pts = array<unknown>(s?.points);
+      if (pts.length === 0) bad(`第 ${i + 1} 条 series 没有 points`);
+      if (pts.length > 40) bad(`第 ${i + 1} 条 series 超过 40 个点，只画前 40 个`);
+      count += pts.length;
+      const badPoint = pts.some((p) => {
+        const row = p as Record<string, unknown> | null;
+        const x = Array.isArray(p) ? p[0] : row?.x;
+        const y = Array.isArray(p) ? p[1] : row?.y;
+        const xOk = typeof x === "number" ? Number.isFinite(x) : text(x);
+        return typeof y !== "number" || !Number.isFinite(y) || !xOk;
+      });
+      if (badPoint) bad(`第 ${i + 1} 条 series 里每个点要是 [x, y]（或 {x, y}），y 必须是数字`);
+    }
+    if (count < 2) bad("chart 至少要有 2 个点");
+  }
 }

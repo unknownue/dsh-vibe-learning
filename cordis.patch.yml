@@ -31,7 +31,8 @@
         tools: true
         # Add one short sentence about the panel to the model system prompt.
         promptSection: true
-        # Empty = $DSH_HOME/vibe-learning.
+        # Empty = $DSH_HOME/vibe-learning. DSH Settings → 学习 edits this field
+        # through the profile's config editor (a profile-patch override is written).
         dataDir: ''
         # iframe | window
         embed: 'iframe'

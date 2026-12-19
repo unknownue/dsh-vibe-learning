@@ -47,7 +47,8 @@
     "test": "node esbuild.config.mjs host && node --test lib/test/",
     "verify:client": "node scripts/verify-client.mjs",
     "verify:dom": "node scripts/verify-dom.mjs",
-    "verify": "node esbuild.config.mjs && tsc --noEmit && tsc -p tsconfig.host.json && node scripts/verify-client.mjs && node --test lib/test/ && node scripts/verify-dom.mjs"
+    "verify:settings": "node scripts/verify-settings.mjs",
+    "verify": "node esbuild.config.mjs && tsc --noEmit && tsc -p tsconfig.host.json && node scripts/verify-client.mjs && node --test lib/test/ && node scripts/verify-dom.mjs && node scripts/verify-settings.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",

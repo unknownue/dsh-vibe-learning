@@ -52,6 +52,8 @@ check(!/document\.documentElement\.innerHTML/.test(source), "bundle 改写了 do
 check(/\/dsh-vibe-learning/.test(source), "iframe 没有指向 /dsh-vibe-learning");
 check(/dsh-vibe-learning:theme/.test(source), "缺少 postMessage 主题同步");
 check(/dsh-vibe-learning:window/.test(source), "缺少「在新窗口打开」偏好");
+check(/settings\.section/.test(source), "缺少 DSH 设置里的存储位置页（settings.section）");
+check(/storage-settings/.test(source), "缺少存储位置的接口地址");
 
 // 6. Size budget.
 const bytes = statSync(BUNDLE).size;

@@ -21,6 +21,7 @@
         if (Object.prototype.hasOwnProperty.call(window.__VL_PALETTE, k)) root.style.setProperty(k, window.__VL_PALETTE[k]);
       });
     }
+    if (window.__VL_THEME_SYNC) { try { window.__VL_THEME_SYNC(); } catch (e) {} }
   };
   var q = new URLSearchParams(location.search).get('theme');
   window.__VL_SHELL_THEME = q === 'dark' || q === 'light' ? q : '';
@@ -147,6 +148,17 @@ a { color: var(--accent); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.sm { padding: 4px 10px; font-size: 12.5px; }
 .btn:disabled { opacity: .5; cursor: default; }
+/* 答案卡片的整体缩放：右上角一排「− 滑杆 100% +」调的是它（--az，1 = 100%）。
+   它和窗口宽度自动给整栏的 --z 相乘：--z 管排版基准，--az 是用户自己调的阅读大小。
+   Ctrl/⌘ + 滚轮在问答区里也能调。 */
+.zoomctl { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.zoomctl .zbtn { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid var(--rule); border-radius: 7px; background: var(--sheet); color: var(--ink-2); font: 15px/1 var(--f-mono); cursor: pointer; }
+.zoomctl .zbtn:hover { color: var(--ink); border-color: var(--ink-3); }
+.zoomctl .zbtn:disabled { opacity: .35; cursor: default; }
+.zoomctl .zval { min-width: 44px; padding: 2px 0; border: 0; background: none; font: 600 12.5px/1.3 var(--f-mono); color: var(--ink-2); cursor: pointer; font-variant-numeric: tabular-nums; }
+.zoomctl .zval:hover { color: var(--accent); }
+#zoom-range { width: 84px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+@media (max-width: 720px) { #zoom-range { display: none; } }
 .md p { margin: 0 0 .6em; }
 .md > :last-child { margin-bottom: 0; }
 .md ul, .md ol { margin: 0 0 .6em; padding-left: 1.3em; }
@@ -233,6 +245,10 @@ button.trail-i:hover { color: var(--accent); }
 .qa { margin: 0 0 36px; scroll-margin-top: 16px; }
 .q { font: 600 20px/1.45 var(--f-display); margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .a { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r); box-shadow: var(--shadow); padding: 20px 22px; display: flex; flex-direction: column; gap: 18px; }
+/* 整张答案卡片（文字、图、一步步的图、里面的按钮）一起缩放；问答标题不跟着缩。
+   zoom 会把「宽度 100%」也放大：乘回 --az 让卡片在缩放前的坐标系里还是原来那么宽，
+   这样字号、图、换行位置按同一比例变，整张卡片像被复印机缩了一份，而不是重排一遍。 */
+#main .a { zoom: var(--az, 1); width: calc(100% * var(--az, 1)); margin-inline: auto; }
 .a > .a-text:first-child { font-size: 16.5px; }
 .status { font-size: 13px; color: var(--ink-3); display: flex; align-items: center; gap: 8px; }
 .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
@@ -384,6 +400,10 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
 /* draw：Claude 自己画的图（SVG）。颜色、字体从页面继承，图里写 style="fill:var(--accent)" 这样的颜色变量 */
 .dw svg { display: block; width: 100%; height: auto; margin: 0 auto; overflow: visible; fill: var(--ink); font-family: var(--f-body); font-size: 14px; }
 .card .dw { cursor: zoom-in; }
+/* chart：数据图，Vega-Lite 画的 SVG（坐标轴、刻度、图例都在里面）。外层只限宽、居中 */
+.cht { min-width: 0; }
+.cht > svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.cht .hint { padding: 6px 0; }
 
 /* tree：组成 */
 .tv ul { list-style: none; margin: 0; padding: 0 0 0 26px; }
@@ -603,6 +623,9 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 70; max-width: calc(100% - 32px); }
 
 @media (max-width: 720px) {
+  .top { gap: 8px 10px; padding-left: 12px; padding-right: 12px; }
+  /* 手机上顶栏窄：缩放控件掉到第二行靠右，让标题留在第一行 */
+  .zoomctl { order: 10; flex: 0 0 100%; justify-content: flex-end; }
   .grid { padding-left: 14px; padding-right: 14px; }
   .a { padding: 16px; }
   .q { font-size: 18px; }
@@ -620,6 +643,12 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     <nav class="parts-nav" id="parts-nav" aria-label="这一集分几段" hidden><button type="button" data-part="pre">预习</button><button type="button" data-part="learn">学</button><button type="button" data-part="review">复习</button></nav>
     <button type="button" class="btn" id="btn-video" hidden>视频</button>
     <button type="button" class="btn" id="btn-retells" data-go="~r" hidden>复述</button>
+    <div class="zoomctl" role="group" aria-label="答案缩放">
+      <button type="button" class="zbtn" id="zoom-out" title="答案缩小一点" aria-label="答案缩小一点">−</button>
+      <input type="range" id="zoom-range" min="50" max="200" step="5" value="100" aria-label="答案缩放比例" title="拖动调节答案卡片的大小">
+      <button type="button" class="zval" id="zoom-reset" title="点一下回到 100%">100%</button>
+      <button type="button" class="zbtn" id="zoom-in" title="答案放大一点" aria-label="答案放大一点">+</button>
+    </div>
     <button type="button" class="btn" id="btn-map" title="所有页和问题画成一张地图">地图</button>
     <button type="button" class="btn" id="btn-theme" title="深浅色：跟随界面 / 浅色 / 深色" aria-label="切换深浅色">◐</button>
   </header>
@@ -649,6 +678,8 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
 <script src="../_vendor/marked.min.js"></script>
 <script src="../_vendor/purify.min.js"></script>
 <script src="../_vendor/katex/katex.min.js"></script>
+<script src="../_vendor/vega/vega.min.js"></script>
+<script src="../_vendor/vega/vega-lite.min.js"></script>
 <script type="application/json" id="topic-data">__TOPIC_JSON__</script>
 <script type="application/json" id="spec-data">__SPEC_JSON__</script>
 <script>
@@ -673,7 +704,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     set(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* 没有本地存储也能用 */ } },
   };
 
-  const KINDS = { draw: '图', steps: '一步步的图', tree: '组成', web: '关系', flow: '流程', compare: '对比', cause: '因果', analogy: '类比', layers: '分层', instance: '实物', timeline: '历史', scale: '尺度', formula: '公式' };
+  const KINDS = { draw: '图', steps: '一步步的图', tree: '组成', web: '关系', flow: '流程', compare: '对比', cause: '因果', analogy: '类比', layers: '分层', instance: '实物', timeline: '历史', scale: '尺度', formula: '公式', chart: '数据图' };
   const REL = { contains: '包含', partOf: '属于', isa: '是一种', kind: '它的一种', needs: '依赖', usedBy: '被依赖', causes: '导致', because: '起因', contrast: '对比', extends: '延伸', example: '例子' };
   const ERR = {
     no_cli: '这台电脑上找不到 claude 命令。装好 Claude Code 后，重新打开学习页。',
@@ -857,6 +888,14 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       const svg = DOMPurify.sanitize(src, { USE_PROFILES: { svg: true, svgFilters: true }, FORBID_TAGS: ['style', 'image', 'foreignObject', 'a', 'script'] });
       return '<div class="dw">' + svg + '</div>';
     },
+    // 数据图：只收「哪种图、横竖轴叫什么、几组数」，坐标轴、刻度、图例、配色交给 Vega-Lite 排。
+    // 模型给的只是这几样（见 chartSpec），不是任意 Vega-Lite 配置：没有表达式、外部资源、自定义链接的口子。
+    // 先摆一个占位；真正画图在整块内容进了页面以后（renderCharts），那里才知道页面的主题颜色。
+    chart(v) {
+      const payload = { chart: v.chart, x: v.x, y: v.y, series: arr(v.series).map((s) => ({ name: s && s.name, points: arr(s && s.points) })) };
+      return '<div class="cht" data-cht="' + esc(JSON.stringify(payload)) + '"><p class="hint">正在画数据图…</p></div>' +
+        (str(v.note) ? '<p class="v-bottom">' + esc(v.note) + '</p>' : '');
+    },
     formula(v) {
       let tex = '<code>' + esc(v.tex) + '</code>';
       if (window.katex) { try { tex = katex.renderToString(String(v.tex || ''), { throwOnError: false, displayMode: true }); } catch { /* 用原文 */ } }
@@ -876,6 +915,90 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     }
     return '<figure class="view-fig v-' + esc(v.kind) + '" aria-label="' + esc(v.alt || KINDS[v.kind]) + '">' + (v.title ? '<figcaption class="vt">' + esc(v.title) + '</figcaption>' : '') + inner + '</figure>';
   }
+  // 数据图：把页面自己的小格式（chart / x / y / series）翻成 Vega-Lite 规格。
+  // 只认 bar / line / area / scatter 和数字；别的字符串一律当轴名/系列名处理，不让模型往规格里塞代码。
+  function chartSpec(v, t) {
+    const kind = ['bar', 'line', 'area', 'scatter'].indexOf(v.chart) >= 0 ? v.chart : '';
+    if (!kind) throw new Error('chart');
+    const series = arr(v.series).slice(0, 4).map((s, i) => {
+      const name = str(s && s.name) ? String(s.name).trim().slice(0, 16) : '系列 ' + (i + 1);
+      const points = arr(s && s.points).slice(0, 40)
+        .map((p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : p && typeof p === 'object' ? { x: p.x, y: p.y } : null))
+        .filter((p) => p && typeof p.y === 'number' && isFinite(p.y) && (typeof p.x === 'number' ? isFinite(p.x) : !!str(p.x)));
+      return { name, points };
+    }).filter((s) => s.points.length);
+    if (!series.length) throw new Error('series');
+    const multi = series.length > 1;
+    // x 是数字 → 按数值排刻度（bar 例外：每根柱子当一个类别，保证顺序和给的一样）；否则按类别
+    const xsNum = series.every((s) => s.points.every((p) => typeof p.x === 'number'));
+    const xType = kind === 'bar' ? 'nominal' : xsNum ? 'quantitative' : kind === 'scatter' ? 'nominal' : 'ordinal';
+    const rows = [];
+    series.forEach((s) => {
+      const pts = kind === 'line' || kind === 'area' ? s.points.slice().sort((a, b) => (xsNum ? a.x - b.x : 0)) : s.points;
+      for (const p of pts) rows.push({ x: typeof p.x === 'number' ? p.x : String(p.x).trim().slice(0, 24), y: p.y, s: s.name });
+    });
+    if (rows.length < 2) throw new Error('points');
+    const label = (x) => (str(x) ? String(x).trim().slice(0, 60) : null);
+    const encode = {
+      x: Object.assign({ field: 'x', type: xType, title: label(v.x), axis: { labelAngle: 0 } }, xType === 'quantitative' ? {} : { sort: null }),
+      y: { field: 'y', type: 'quantitative', title: label(v.y) },
+    };
+    if (multi) {
+      // sort: null → 图例和颜色按 series 给的先后，不按名字排
+      encode.color = { field: 's', type: 'nominal', title: null, sort: null, legend: { orient: 'top', title: null, symbolType: kind === 'line' || kind === 'area' ? 'stroke' : 'square' }, scale: { range: [t.accent, t.causes, t.ok, t.isa] } };
+      if (kind === 'bar') encode.xOffset = { field: 's', type: 'nominal' };
+      if (kind === 'area') encode.y.stack = null;
+    }
+    const seriesColor = multi ? {} : { color: t.accent };
+    const mark = kind === 'bar' ? Object.assign({ type: 'bar', cornerRadiusEnd: 2 }, seriesColor)
+      : kind === 'area' ? Object.assign({ type: 'area', opacity: 0.25, line: { strokeWidth: 2 } }, seriesColor)
+      : kind === 'scatter' ? Object.assign({ type: 'point', filled: true, opacity: 0.85, size: 64 }, seriesColor)
+      : Object.assign({ type: 'line', strokeWidth: 2, point: rows.length <= 16 ? { filled: true } : undefined }, seriesColor);
+    return {
+      width: 520, height: 250,
+      data: { values: rows }, mark, encoding: encode,
+      config: {
+        background: 'transparent',
+        font: t.font,
+        view: { stroke: null },
+        axis: { labelColor: t.ink2, titleColor: t.ink2, gridColor: t.rule, domainColor: t.rule, tickColor: t.rule, labelFontSize: 12, titleFontSize: 12.5, titleFontWeight: 600, labelPadding: 5, titlePadding: 6, labelOverlap: true },
+        legend: { labelColor: t.ink2, titleColor: t.ink2, labelFontSize: 12 },
+      },
+    };
+  }
+  // 画数据图：Vega-Lite 编出 Vega 规格，Vega 用 SVG 画出来塞进占位里。主题颜色现在从页面的 CSS 变量读
+  // （深浅色、面板调色板都写到 :root 上），所以换主题时要重画（下面 __VL_THEME_SYNC）。
+  function renderCharts(root) {
+    const slots = [...root.querySelectorAll('.cht[data-cht]')];
+    if (!slots.length || !window.vega || !window.vegaLite) return;
+    const cs = getComputedStyle(document.documentElement);
+    const css = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
+    const t = {
+      ink: css('--ink', '#16202B'), ink2: css('--ink-2', '#465363'), rule: css('--rule', '#DCE1E7'),
+      accent: css('--accent', '#2E44C6'), causes: css('--r-causes', '#B4590A'), ok: css('--ok', '#1C7A51'), isa: css('--r-isa', '#6B4FBB'),
+      font: getComputedStyle(document.body).fontFamily || 'sans-serif',
+    };
+    slots.forEach((slot) => {
+      if (slot.dataset.done) return;
+      slot.dataset.done = '1';
+      slot.innerHTML = '';
+      try {
+        const spec = chartSpec(JSON.parse(slot.dataset.cht), t);
+        const view = new window.vega.View(window.vega.parse(window.vegaLite.compile(spec).spec), { renderer: 'svg' });
+        view.toSVG().then((svg) => { slot.innerHTML = svg; }).catch(() => { slot.innerHTML = '<p class="hint">这张数据图没画出来。</p>'; });
+      } catch (e) {
+        console.warn('数据图没画出来', e);
+        slot.innerHTML = '<p class="hint">这张数据图没画出来。</p>';
+      }
+    });
+  }
+  // 换深浅色（面板的 message 或右上角的 ◐）时，数据图是照着当时的 CSS 变量画的：重画一遍
+  window.__VL_THEME_SYNC = () => {
+    const box = $('stream');
+    if (!box) return;
+    box.querySelectorAll('.cht[data-done]').forEach((el) => { delete el.dataset.done; el.innerHTML = ''; });
+    renderCharts(box);
+  };
   // 画进页面以后：每张图里的 id 加上前缀（几张图都叫 arrow 也不会串）；宽度不超过它画的宽度
   let idSeq = 0;
   function fixDrawings(root) {
@@ -892,6 +1015,84 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       if (!Object.keys(map).length) return;
       const fix = (v) => v.replace(/url\(\s*['"]?#([^'")\s]+)['"]?\s*\)/g, (m, id) => (map[id] ? 'url(#' + map[id] + ')' : m)).replace(/^#(.+)$/, (m, id) => (map[id] ? '#' + map[id] : m));
       svg.querySelectorAll('*').forEach((el) => { for (const a of [...el.attributes]) { const v = fix(a.value); if (v !== a.value) el.setAttribute(a.name, v); } });
+    });
+  }
+  // 模型画图偶尔会把两段字摆在同一处，或者先写字、再画格子把字盖住（图已经生成了，再问一次不现实）：
+  // 页面自己把压住的那段挪到图上最近的空位——四边都不碰别的字、实心图形和边界。只动真有冲突的字，
+  // 找不到空位就原样不动。每页重画都从同一份数据出发，所以同样的图每次挪到同一个地方。
+  function relaxDrawings(root) {
+    const GAP = 2; // 字与字、字与图形之间至少留的屏幕像素
+    const STEP = 4;
+    root.querySelectorAll('.dw svg').forEach((svg) => {
+      const sr = svg.getBoundingClientRect();
+      if (!(sr.width > 0 && sr.height > 0)) return;
+      const outside = (el) => !!(el.closest && el.closest('defs, marker, clipPath, mask, pattern, symbol'));
+      const on = (el) => getComputedStyle(el).display !== 'none';
+      const solid = (el) => { const f = getComputedStyle(el).fill; return f !== 'none' && f !== 'transparent' && f !== 'rgba(0, 0, 0, 0)'; };
+      const all = [...svg.querySelectorAll('*')];
+      const order = new Map(all.map((el, i) => [el, i]));
+      const texts = [...svg.querySelectorAll('text')].filter((t) => !outside(t) && on(t) && String(t.textContent || '').trim() !== '');
+      if (!texts.length) return;
+      // 实心图形（格子、框；箭头、圈线是 stroke 不算）。排在字后面的会盖住先写的字
+      const solids = [...svg.querySelectorAll('rect, circle, ellipse, polygon, path, image, use')].filter((s) => !outside(s) && on(s) && (s.tagName === 'image' || s.tagName === 'use' || solid(s)));
+      const box = (el) => el.getBoundingClientRect();
+      const hit = (a, b, pad) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > pad && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > pad;
+      const moved = (a, dx, dy) => ({ left: a.left + dx, right: a.right + dx, top: a.top + dy, bottom: a.bottom + dy });
+      const covered = (t) => solids.some((s) => order.get(s) > order.get(t) && hit(box(s), box(t), GAP));
+      // 改 x/y 挪字。页面会把整张图缩放（窗口宽度、答案缩放），字也可能在 <g> 里：
+      // 先把 x/y 各加 1 量出一个单位是多少屏幕像素，再换算要挪的像素
+      const shift = (el, dx, dy) => {
+        const xe = el.getAttribute('x'); const ye = el.getAttribute('y');
+        if (xe == null || ye == null || /\s/.test(xe.trim() + ye.trim())) return false;
+        const x0 = +xe; const y0 = +ye;
+        if (!isFinite(x0) || !isFinite(y0)) return false;
+        const r0 = box(el);
+        el.setAttribute('x', x0 + 1); const r1 = box(el); el.setAttribute('x', x0);
+        el.setAttribute('y', y0 + 1); const r2 = box(el); el.setAttribute('y', y0);
+        const ux = r1.left - r0.left; const uy = r2.top - r0.top;
+        if (!ux || !uy) return false;
+        el.setAttribute('x', (x0 + dx / ux).toFixed(2));
+        el.setAttribute('y', (y0 + dy / uy).toFixed(2));
+        return true;
+      };
+      const tryMove = (target) => {
+        const cur = box(target);
+        const others = texts.filter((o) => o !== target).map(box);
+        const blocks = solids.map(box);
+        const reach = Math.round(Math.max(sr.width, sr.height) * 0.5);
+        const cands = [];
+        for (let dy = -reach; dy <= reach; dy += STEP) for (let dx = -reach; dx <= reach; dx += STEP) {
+          const d = dx * dx + dy * dy;
+          if (d && d <= reach * reach) cands.push([d, dx, dy]);
+        }
+        cands.sort((a, b) => a[0] - b[0]);
+        const lim = { left: sr.left + GAP, right: sr.right - GAP, top: sr.top + GAP, bottom: sr.bottom - GAP };
+        for (const c of cands) {
+          const t = moved(cur, c[1], c[2]);
+          if (t.left < lim.left || t.top < lim.top || t.right > lim.right || t.bottom > lim.bottom) continue;
+          if (others.some((r) => hit(r, t, GAP)) || blocks.some((r) => hit(r, t, 0))) continue;
+          if (shift(target, c[1], c[2])) return true;
+        }
+        return false;
+      };
+      const oob = (t) => { const r = box(t); return r.left < sr.left - 1 || r.top < sr.top - 1 || r.right > sr.right + 1 || r.bottom > sr.bottom + 1; };
+      const stuck = new Set(); // 这段挪不动（比如多行 tspan 把坐标写死了）：记下来，别的冲突接着修
+      for (let round = 0; round < 40; round++) {
+        // 被后画的实心图形盖住的字完全看不见，先挪它；出到 viewBox 外面的字也拉回来
+        const hidden = texts.find((t) => !stuck.has(t) && (covered(t) || oob(t)));
+        if (hidden) { if (tryMove(hidden)) continue; stuck.add(hidden); continue; }
+        let pair = null;
+        for (let i = 0; i < texts.length && !pair; i++) for (let j = i + 1; j < texts.length; j++) {
+          if (hit(box(texts[i]), box(texts[j]), GAP) && (!stuck.has(texts[i]) || !stuck.has(texts[j]))) { pair = [texts[i], texts[j]]; break; }
+        }
+        if (!pair) return;
+        // 两段字压在一起时挪占地方小的那段
+        const area = (el) => { const r = box(el); return r.width * r.height; };
+        const small = area(pair[0]) <= area(pair[1]) ? pair[0] : pair[1];
+        const target = !stuck.has(small) ? small : (stuck.has(pair[0]) ? pair[1] : pair[0]);
+        if (tryMove(target)) continue;
+        stuck.add(target);
+      }
     });
   }
   // 课程的截图在项目的 media/ 里，只认这个目录里的相对地址
@@ -1396,6 +1597,8 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       S.tocPage = t;
     }
     fixDrawings($('stream'));
+    relaxDrawings($('stream'));
+    renderCharts($('stream'));
     linkTimes($('stream'));
     applySteps($('stream'));
     for (const qa of qs) { applyMarks(qa); applyAnchors(qa); }
@@ -1444,6 +1647,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     const z = rail.currentCSSZoom || 1;
     const items = cards.map((c) => {
       const a = main.querySelector('.cm[data-t="' + CSS.escape(c.dataset.t) + '"]') || main.querySelector('.qa[data-qa="' + CSS.escape(c.dataset.qa) + '"]');
+      // 答案卡片自己还有用户调的 --az：量到的位置已经把它算进去了，只要除回整栏的 --z 就是侧栏的坐标
       return { c, want: a ? (a.getBoundingClientRect().top - base) / z - 8 : 0, h: c.offsetHeight };
     }).sort((x, y) => x.want - y.want);
     const pos = items.map((x) => x.want);
@@ -2239,6 +2443,31 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     const mode = window.__VL_CYCLE_THEME ? window.__VL_CYCLE_THEME() : 'auto';
     toast(mode === 'auto' ? '深浅色跟随界面' : mode === 'light' ? '这一页固定浅色' : '这一页固定深色');
   });
+  // 答案卡片的大小（顶栏那排 − 100% +，或 Ctrl/⌘ + 滚轮）：只缩 #main 里的白框，问答标题不跟着缩。
+  // 记在本机，所有项目共用（和深浅色一样）；范围 50% 到 200%，每次 5%
+  const ZMIN = 50, ZMAX = 200, ZSTEP = 5;
+  let zoom = 100;
+  try { const v = +localStorage.getItem('dvl-zoom'); if (isFinite(v) && v >= ZMIN && v <= ZMAX) zoom = Math.round(v / ZSTEP) * ZSTEP; } catch { /* 没有本地存储就用 100% */ }
+  function setZoom(v, keep) {
+    zoom = Math.max(ZMIN, Math.min(ZMAX, Math.round(v / ZSTEP) * ZSTEP));
+    document.documentElement.style.setProperty('--az', String(zoom / 100));
+    $('zoom-range').value = String(zoom);
+    $('zoom-reset').textContent = zoom + '%';
+    $('zoom-out').disabled = zoom <= ZMIN;
+    $('zoom-in').disabled = zoom >= ZMAX;
+    if (keep) { try { localStorage.setItem('dvl-zoom', String(zoom)); } catch { /* 记不住也没关系 */ } }
+    layoutRail();
+  }
+  $('zoom-out').addEventListener('click', () => setZoom(zoom - ZSTEP, true));
+  $('zoom-in').addEventListener('click', () => setZoom(zoom + ZSTEP, true));
+  $('zoom-reset').addEventListener('click', () => setZoom(100, true));
+  $('zoom-range').addEventListener('input', (e) => setZoom(+e.target.value, true));
+  $('stream-scroll').addEventListener('wheel', (e) => {
+    if ((!e.ctrlKey && !e.metaKey) || !e.deltaY) return;
+    e.preventDefault();
+    setZoom(zoom + (e.deltaY < 0 ? ZSTEP : -ZSTEP), true);
+  }, { passive: false });
+  setZoom(zoom, false);
   // 返回：开着地图就先关上地图；不然退回上一步
   $('btn-back').addEventListener('click', goBack);
   $('map-close').addEventListener('click', closeMap);

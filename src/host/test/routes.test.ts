@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { assetsDir, resolveConfig } from "../config";
 import { ROUTE_BASE } from "../http";
 import { createHandler } from "../routes";
+import type { StorageSettingsApi } from "../storage-settings";
 import { readJson, topicDir, writeJson } from "../store";
 import type { QaDoc } from "../types";
 import { fakeHost, remove, sampleQa, sampleTopic, tempDataDir } from "./fixture";
@@ -17,7 +19,7 @@ interface Harness {
   close(): Promise<void>;
 }
 
-async function start(options: { failWith?: Error } = {}): Promise<Harness> {
+async function start(options: { failWith?: Error; settings?: StorageSettingsApi } = {}): Promise<Harness> {
   const dataDir = tempDataDir();
   const dir = topicDir(dataDir, "demo");
   writeJson(join(dir, "topic.json"), sampleTopic("demo"));
@@ -33,6 +35,7 @@ async function start(options: { failWith?: Error } = {}): Promise<Harness> {
     dataDir,
     assetsDir: assetsDir(),
     log: () => {},
+    settings: options.settings,
   });
   const server: Server = createServer((request, response) => {
     void handler(request, response);
@@ -83,6 +86,84 @@ test("pages and the home API answer under the bundle prefix", async () => {
   }
 });
 
+test("storage settings API reads the current directory and posts saves through the injected settings", async () => {
+  const calls: Array<{ value: unknown; options: { migrate?: boolean } | undefined }> = [];
+  const settings: StorageSettingsApi = {
+    read: () => ({ dataDir: join(tmpdir(), "vl-current"), defaultDataDir: join(tmpdir(), "vl-default"), custom: true, writable: true }),
+    write: async (value, options) => {
+      calls.push({ value, options });
+      return typeof value === "string" && value !== ""
+        ? options?.migrate === true
+          ? { ok: true, dataDir: value, migrated: { from: join(tmpdir(), "vl-current"), to: value, files: 2, bytes: 10 } }
+          : { ok: true, dataDir: value }
+        : { ok: false, error: "bad-value" };
+    },
+  };
+  const harness = await start({ settings });
+  try {
+    const read = (await (await fetch(`${harness.base}/api/storage-settings`)).json()) as {
+      dataDir: string;
+      defaultDataDir: string;
+      custom: boolean;
+      writable: boolean;
+    };
+    assert.equal(read.dataDir, join(tmpdir(), "vl-current"));
+    assert.equal(read.defaultDataDir, join(tmpdir(), "vl-default"));
+    assert.equal(read.custom, true);
+    assert.equal(read.writable, true);
+
+    const ok = await fetch(`${harness.base}/api/storage-settings`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dataDir: join(tmpdir(), "vl-next") }),
+    });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await ok.json(), { ok: true, dataDir: join(tmpdir(), "vl-next") });
+    assert.deepEqual(calls[0], { value: join(tmpdir(), "vl-next"), options: { migrate: false } });
+
+    // migrate 标志原样送到 settings 服务，响应里的迁移摘要原样回给页面
+    const migrated = await fetch(`${harness.base}/api/storage-settings`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dataDir: join(tmpdir(), "vl-next"), migrate: true }),
+    });
+    assert.deepEqual(await migrated.json(), {
+      ok: true,
+      dataDir: join(tmpdir(), "vl-next"),
+      migrated: { from: join(tmpdir(), "vl-current"), to: join(tmpdir(), "vl-next"), files: 2, bytes: 10 },
+    });
+    assert.deepEqual(calls[1], { value: join(tmpdir(), "vl-next"), options: { migrate: true } });
+
+    const bad = await fetch(`${harness.base}/api/storage-settings`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dataDir: "" }),
+    });
+    assert.deepEqual(await bad.json(), { ok: false, error: "bad-value" });
+
+    assert.equal((await fetch(`${harness.base}/api/storage-settings`, { method: "DELETE" })).status, 405);
+  } finally {
+    await harness.close();
+  }
+});
+
+test("storage settings API is read-only when no settings service is wired", async () => {
+  const harness = await start();
+  try {
+    const read = (await (await fetch(`${harness.base}/api/storage-settings`)).json()) as { dataDir: string; writable: boolean };
+    assert.equal(read.dataDir, harness.dataDir);
+    assert.equal(read.writable, false);
+    const save = await fetch(`${harness.base}/api/storage-settings`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dataDir: join(tmpdir(), "vl-nowhere") }),
+    });
+    assert.deepEqual(await save.json(), { ok: false, error: "unavailable" });
+  } finally {
+    await harness.close();
+  }
+});
+
 test("the vendored libraries are served locally and traversal is refused", async () => {
   const harness = await start();
   try {
@@ -93,6 +174,13 @@ test("the vendored libraries are served locally and traversal is refused", async
 
     const fontOk = await fetch(`${harness.base}/_vendor/katex/katex.min.css`);
     assert.equal(fontOk.status, 200);
+
+    // 数据图用的两个库在子目录里，同样从本机 serve（页面里的 ../_vendor/vega/… 指到这里）
+    for (const file of ["vega/vega.min.js", "vega/vega-lite.min.js"]) {
+      const lib = await fetch(`${harness.base}/_vendor/${file}`);
+      assert.equal(lib.status, 200);
+      assert.match(lib.headers.get("content-type") ?? "", /javascript/);
+    }
 
     const escape = await fetch(`${harness.base}/_vendor/..%2Fpackage.json`);
     assert.equal(escape.status, 404);

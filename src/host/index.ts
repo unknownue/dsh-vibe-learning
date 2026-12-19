@@ -4,6 +4,7 @@ import { assetsDir, createLogger, resolveConfig } from "./config";
 import { ROUTE_BASE } from "./http";
 import { readSpec, readTopicSpec } from "./pages";
 import { createHandler } from "./routes";
+import { createStorageSettings } from "./storage-settings";
 import { createTools } from "./tools";
 import type { RawConfig, ToolDefinitionLike } from "./types";
 
@@ -37,6 +38,7 @@ export function apply(ctx: any, raw: RawConfig = {}): void {
     dataDir: config.dataDir,
     assetsDir: assets,
     log,
+    settings: createStorageSettings(ctx, raw, config),
   });
 
   ctx.effect(

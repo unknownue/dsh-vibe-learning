@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { resolveConfig } from "../config";
+import { lintTopic } from "../lint";
 import { readJson, topicDir, writeJson } from "../store";
 import { createTools, type ToolDeps } from "../tools";
-import { fakeHost, remove, sampleTopic, tempDataDir, TOPIC_SPEC } from "./fixture";
+import { fakeHost, remove, sampleQa, sampleTopic, tempDataDir, TOPIC_SPEC } from "./fixture";
 
 /** Call one tool the way the registry does, ignoring the unused exec context. */
 function run(tool: { execute: (args: unknown, exec: unknown) => Promise<unknown> }, args: unknown): Promise<unknown> {
@@ -94,6 +95,33 @@ test("a project created by hand shows up in the list", async () => {
     const [list] = createTools(deps(dataDir));
     const listed = (await run(list, {})) as { projects: Array<{ slug: string }> };
     assert.deepEqual(listed.projects.map((project) => project.slug), ["demo"]);
+  } finally {
+    remove(dataDir);
+  }
+});
+
+test("the data lint knows the data-chart kind and checks its shape", () => {
+  const dataDir = tempDataDir("vl-lint-");
+  try {
+    const dir = topicDir(dataDir, "demo");
+    writeJson(join(dir, "topic.json"), sampleTopic("demo"));
+    const good = sampleQa("qa1", {
+      blocks: [
+        { t: "view", kind: "chart", chart: "line", x: "年", y: "本息 / 元", series: [{ name: "甲", points: [[0, 1000], [1, 1050]] }], note: "示意" },
+      ],
+    });
+    writeJson(join(dir, "data", "qa", "qa1.json"), good);
+    assert.deepEqual(lintTopic(dataDir, "demo").errors, []);
+    assert.deepEqual(lintTopic(dataDir, "demo").warnings, []);
+
+    const bad = sampleQa("qa1", {
+      blocks: [{ t: "view", kind: "chart", chart: "pie", series: [{ name: "甲", points: [[0, "x"]] }] }],
+    });
+    writeJson(join(dir, "data", "qa", "qa1.json"), bad);
+    const warnings = lintTopic(dataDir, "demo").warnings.join("\n");
+    assert.match(warnings, /chart 只能是 bar \/ line \/ area \/ scatter/);
+    assert.match(warnings, /y 必须是数字/);
+    assert.match(warnings, /chart 至少要有 2 个点/);
   } finally {
     remove(dataDir);
   }

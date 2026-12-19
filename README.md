@@ -81,9 +81,55 @@ npm run verify     # build + 双 tsconfig + verify-client + 单测 + verify-dom�
 细线 `#2C2C2E`、正文 `#F2F2F2`/`#B6B6B6`/`#8A8A8A`、主色 `#4D9BFF`，就是壳自己那套灰黑 + 蓝。
 所以「跟随界面」和「固定深色」看起来一致，切到浅色也不会串色。
 浅色仍是上游原本的配色（白纸 + 蓝主色），读长文更轻。
+
+## 版面
+
+- **答案卡片整体缩放**：顶栏那排 `−  100%  +` 调的是 `#main` 里每张答案卡片（文字、图、一步步的图、里面的按钮）
+  一起缩放——不是只改字号：宽、高、换行位置按同一比例变，像缩印一份；问答标题不跟着缩。
+  滑杆 50%–200%（每次 5%），点百分比回到 100%，在问答区里 `Ctrl` / `⌘` + 滚轮也能调；
+  选择记在本机的 `localStorage`（`dvl-zoom`，所有项目共用）。
+  实现上 `#main .a { zoom: var(--az); width: calc(100% * var(--az)); }`：Chrome 的 `zoom` 会把百分比宽度也放大，
+  乘回一份让卡片在缩放前的坐标系里还是原来那么宽（`--az` 与窗口宽度自动给的 `--z` 相乘）。
+- **图上压在一起的字会让开**：模型画的 SVG 偶尔把两段字摆在同一处、先写字再画实心格子把它盖住、或字伸到
+  viewBox 外面。每次重画后 `relaxDrawings` 量一遍 `text` 的框：被后画的实心图形盖住的先挪，出界的拉回来，
+  两段字压在一起挪占地小的那段；挪到图里最近的空位（四边不碰别的字、实心图形、viewBox 边界），只动真有冲突的字。
+  某段挪不动（比如多行 tspan 写死了坐标）就跳过它，接着修别的；找不到空位就原样不动。同一个图每次挪到同一个地方。
+  `answer-spec.md` 里也补了「排字先算账」的框与间距规则，从源头少出这种图。
+- **数据图（chart）**：模型只给 `chart`（`bar` / `line` / `area` / `scatter`）、轴名 `x`/`y`、`series`
+  （1–4 条，每条 `name` + `points: [[x, y], …]`）和一句 `note`，页面用 vendored 的 Vega-Lite（6.5.0）+
+  Vega（6.4.3）编译成 SVG：坐标轴、刻度、图例、配色由库排，不用模型摆坐标（`assets/vendor/vega/`，约 780 KB）。
+  模型给的不是任意 Vega-Lite 配置，字段都被收窄、只当数字/名字用；数据不对就出一句「这张数据图没画出来」。
+  主题色从页面 CSS 变量读（深浅色、面板调色板），换主题时 `__VL_THEME_SYNC` 重画；SVG 跟着 `.a` 的缩放走。
+  回答格式里新增了「数据图（chart）」一节：有数字要比、要看趋势才用，概念/流程还是 draw / steps。
+- **高度**：页面不整页滚动（`.app` 占满一屏、`.scroll` 自己滚）；答案卡片和 SVG 都没有 max-height，
+  `--z` 只跟窗口宽度走（`clamp(1, 100vw/1440px, 1.3)`），不按内容高度缩。内容比可视区高时就是 `.scroll` 里滚动；
+  用户可以把答案卡片缩到 50%–200% 自己调。详见 `docs/DETAIL.md`「高度」。
+
+## 存储位置（DSH 设置）
+
+- **DSH 设置 → 学习**（`settings.section` 里 id 为 `dsh-vibe-learning/settings` 的一页）可以看、改学习记录的存储目录：
+  写完整路径或点「选择文件夹…」（先 `ctx.uiWorkspace.pickDirectory()`，桌面版也可用 `__DSH_DIRECTORY_PICKER__`），
+  「使用默认位置」，保存。页面显示「当前生效 / 默认位置」与默认/自定义标签，保存后显示「已保存，新的存储位置已生效」。
+- 数据目录仍是插件行的 `config.dataDir`：空 = `$DSH_HOME/vibe-learning`，非空 = 该路径。设置页保存时走宿主的
+  `configEditor.edit(entry, current => ({ ...current, dataDir }))`：把覆盖写进当前 profile 的 `cordis.patch.yml`
+  （`id: vibe-learning`），Loader 随即重启本插件，新目录立即生效；值等于默认目录（或空串）时清掉覆盖，不钉一条同路径的配置。
+  **旧目录里的文件不会自动搬**，页面有提示。没有 `configEditor` 的组合下这页只读（`writable: false`，禁用保存并说明原因）。
+- **迁移**：设置页的「把旧目录里的学习记录迁移到新目录」默认勾上，按钮随之变成「迁移并保存」；取消勾选则是只切位置、
+  旧数据留在原处。迁移顺序是「先复制、后切换、最后清理」：新目录必须为空且不能选在当前目录里面；
+  先把旧目录整棵树复制过去（`listTree`/`copyTree`），逐个文件核对大小（`verify-failed` 就不往下走），
+  再写 config 重启插件；重启成功后删掉旧目录里的记录、只留下 `server.log*`（删不干净只带一条 `warning`，不回滚切换）。
+  任一步失败（`target-not-empty` / `nested` / `verify-failed` / 写配置失败）旧目录和配置都不动。迁移前要等正在回答的问题结束。
+- 接口：`GET /dsh-vibe-learning/api/storage-settings` → `{ dataDir, defaultDataDir, custom, writable }`；
+  `POST /dsh-vibe-learning/api/storage-settings` `{ dataDir, migrate?: boolean }` → `{ ok: true, dataDir, migrated?: { from, to, files, bytes, warning? } }` 或
+  `{ ok: false, error }`（`not-absolute` / `not-a-directory` / `too-long` / `target-not-empty` / `nested` / `verify-failed` / `unavailable` / 底层错误文本）。
+  路径必须是完整路径；目录不存在会建出来；要可写。
+- 页面在 `src/client/SettingsPage.tsx`（样式 `.dvl-set-*`，用 `--dsw-alias-*` 令牌）；宿主逻辑在
+  `src/host/storage-settings.ts`（`storage-settings.test.ts` 覆盖读写/校验/只读/迁移复制与清理）。`scripts/verify-settings.mjs` 在无头
+  Chrome 里对假 API 走完：读当前/默认路径 → 迁移并保存（`migrate:true`、显示迁移文件数）→ 取消迁移普通保存 → 目标非空报因
+  → 相对路径被拦 → 选文件夹回填 → 恢复默认 → 只读禁用。
 ## 诊断
 
-- 日志：`$DSH_HOME/vibe-learning/server.log`（请求与状态、模型调用摘要、开题结果；`api/rev` 轮询不记）。
+- 日志：`$DSH_HOME/vibe-learning/server.log`（改了存储位置就在新的数据目录里；请求与状态、模型调用摘要、开题结果；`api/rev` 轮询不记）。
 - `research: 'web'` 时开题会先检索一次网页并把材料拼进 prompt；查不到就照常写（底稿留空）。
 - 默认模型是**当前会话的模型选择**，但**不继承会话的 reasoning effort**：
   effort 很高时推理会把输出预算烧光，answer 一个 token 都出不来（实测 deepseek-flash + Max）。

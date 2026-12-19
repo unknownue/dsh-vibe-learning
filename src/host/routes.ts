@@ -3,10 +3,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 
-import { isLoopbackAddress, isLoopbackHost } from "./config";
+import { defaultDataDir, isLoopbackAddress, isLoopbackHost } from "./config";
 import { ROUTE_BASE, VENDOR_TYPES, html, json, messageOf, methodNotAllowed, notFound } from "./http";
 import { errorCodeOf, streamAnswer, type LlmHost } from "./llm";
 import { codeRev, homeHtml, readSpec, readTopicSpec, themeOf, topicHtml } from "./pages";
+import type { StorageSettingsApi } from "./storage-settings";
 import {
   COLS,
   SLUG_RE,
@@ -38,6 +39,8 @@ export interface RouteDeps {
   dataDir: string;
   assetsDir: string;
   log: (message: string) => void;
+  /** Storage-location settings behind the DSH Settings page (absent in tests → read-only default). */
+  settings?: StorageSettingsApi;
 }
 
 interface Fence {
@@ -277,6 +280,29 @@ export function createHandler(deps: RouteDeps) {
           { question },
         );
         send(res, json(200, { slug: created.slug }));
+        return;
+      }
+      if (parts[1] === "storage-settings") {
+        if (method === "GET") {
+          send(
+            res,
+            json(
+              200,
+              deps.settings
+                ? deps.settings.read()
+                : { dataDir: deps.dataDir, defaultDataDir: defaultDataDir(), custom: deps.dataDir !== defaultDataDir(), writable: false },
+            ),
+          );
+          return;
+        }
+        if (method !== "POST") return send(res, methodNotAllowed("GET, POST"));
+        const body = (await readBody(req, res)) as { dataDir?: unknown; migrate?: unknown } | undefined;
+        if (body === undefined) return;
+        if (!deps.settings) {
+          send(res, json(200, { ok: false, error: "unavailable" }));
+          return;
+        }
+        send(res, json(200, await deps.settings.write(body?.dataDir, { migrate: body?.migrate === true })));
         return;
       }
       if (method === "DELETE" && parts[1] === "project") {
