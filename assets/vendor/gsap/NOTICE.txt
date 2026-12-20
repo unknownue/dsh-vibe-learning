@@ -1,0 +1,4 @@
+GSAP 3.15.1 — https://gsap.com
+Source: npm package gsap@3.15.1, dist/*.min.js (copied unmodified except for file names).
+License: Standard "no charge" GreenSock license — https://gsap.com/standard-license
+Copyright GreenSock / Webflow.

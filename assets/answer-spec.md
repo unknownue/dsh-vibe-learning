@@ -19,6 +19,7 @@
 {"t":"text","md":"可选：一句「所以，如果……就会……」。"}
 
 - 讲的是有先后的事，或者图上要放的东西超过三四样，图换成一步步翻的、边讲边画（见下面「一步步翻」）。
+- 要的是连续的运动、随时间变化的模拟，或者让人自己拖滑块、点按钮、暂停、重播：用下面的「交互动画（anim）」。能用静态图或 steps 讲清就不用 anim；每篇回答最多一块。
 - 第一句就是答案。不绕弯，不铺垫。整个回答的文字加起来不超过四句，剩下的交给图（一步步翻的图里的话不算在里面）。
 - 文字和图分工，同一件事不讲两遍：文字说答案，图上的字讲图上那样东西。不要先写一段过程，图里再把这段话写一遍；他得读两遍、对两遍。
 - 宁可少讲几样东西，但讲的那一样要讲透：每一步为什么这样，都说出来，不留让人猜的跳跃。他想知道别的会接着问。
@@ -58,7 +59,7 @@
 - SVG 不会自动换行，换行用几个 `<text>` 或 `<tspan>`。
 - 颜色用页面的颜色变量，写在 style 里，比如 `style="fill:var(--accent-soft);stroke:var(--accent)"`。可用：`--ink` 正文字 · `--ink-2` 次要字 · `--ink-3` 淡字、细线 · `--rule` 浅线 · `--sheet` 白底 · `--paper` 浅灰底 · `--code-bg` 灰块 · `--accent` 主色蓝 · `--accent-soft` 浅蓝块 · `--marker` 黄，强调 · `--ok` 绿 · `--r-causes` 橙 · `--r-contrast` 红。不写颜色的字是正文色。
 - 箭头用 `<marker>`，id 随便起，页面会自动改名，不会和别的图冲突。
-- 不能用 `<script>`、`<style>`、`<image>`、`<foreignObject>`、`<a>`、外部链接、事件属性，会被去掉。
+- draw 的 svg 里不能用 `<script>`、`<style>`、`<image>`、`<foreignObject>`、`<a>`、外部链接、事件属性，会被去掉。要让东西真的动起来，用下面的 anim，不要往 svg 里塞脚本。
 - svg 不要超过 12KB（一步步翻的那张也是）。
 
 ## 一步步翻（steps）：边讲边画
@@ -98,6 +99,28 @@
 - 每样东西等到讲它的那一页才出来；先出来的放左边或上面，翻页时眼睛往右、往下走。不写「第 1 步」这类编号，翻页本身就是顺序。
 - steps 写在 svg 前面。
 
+## 交互动画（anim）：真的动起来、让人能点能拖时
+
+翻页就够用的，还是用 steps。要的是连续的运动（东西沿路走、数一个个换位、量随时间变）、程序模拟，或者让学习者自己拖滑块、点按钮、暂停、重播——才用 anim：它是一小块跑在沙箱里的网页，你写 HTML/CSS/JS，用页面自带的 **GSAP** 时间线做动画。每篇回答最多一块，只用在正文里（备注卡片太窄，只显示一行提示）。
+
+{"t":"view","kind":"anim","title":"这张图在看什么","alt":"一句话：这个动画演示什么、能做什么操作","height":420,"html":"<div id='stage'>……</div><button id='replay' type='button'>重播</button>","css":"#stage{position:relative;height:320px}","js":"const tl=gsap.timeline({paused:true}); tl.to('#box',{x:240,duration:.6,ease:'power2.inOut'}); document.querySelector('#replay').onclick=()=>tl.restart();"}
+
+**写什么**
+
+- `html` 是页面主体（可以含 `<svg>`、`<canvas>`、`<button>`、`<input type="range">` 等，id 自己取）；`css` 可选；`js` 必填，会在 DOM 和 GSAP 都就绪以后执行一次。三个都写成普通字符串（JSON 里换行写 `\n`）；HTML 里用单引号包属性少转义。
+- `js` 里可以直接用全局 `gsap`（`gsap.to / fromTo / timeline / set`、ease、stagger、keyframes）。这些插件也已经注册好：`DrawSVGPlugin`、`MotionPathPlugin`、`MorphSVGPlugin`、`Flip`、`Draggable`、`InertiaPlugin`、`Physics2DPlugin`、`SplitText`、`TextPlugin`、`CustomEase`。例如 `gsap.to('#box',{x:200,duration:.5,ease:'power2.inOut'})`；画线用 `drawSVG: '0%' → '100%'`，沿路径走用 `motionPath:{path:'#path',align:'#path',alignOrigin:[.5,.5]}`。别再 `registerPlugin`，也不要自己再引 GSAP。
+- 尺寸：iframe 的宽就是回答区宽（桌面约 840px，手机更窄），不要写死超过 100% 的像素宽度。用 `<svg viewBox="0 0 720 高" style="width:100%;height:auto;display:block">` 或 `<canvas style="width:100%">`。先给 `height` 一个大概值（360–480），页面会按内容的实际高度自动调；内容要从第一帧起就把高度占好，别等动画最后一帧才撑开。
+- 颜色用页面的 CSS 变量：`--ink` `--ink-2` `--ink-3` `--rule` `--sheet` `--paper` `--code-bg` `--accent` `--accent-soft` `--marker` `--marker-ink` `--ok` `--ok-soft` `--r-causes` `--r-contrast`；字体 `--f-body`、`--f-mono`。iframe 默认是页面的底色（`--sheet`）和字色（`--ink`）；不要写死白底黑字，深浅色都要看得清（直接用 CSS 变量，切换主题时它们会变）。要别的底色就在 css 里写 `html,body{background:...}`。
+- 交互要有看得见的按钮/滑块：按钮写清「开始 / 暂停 / 重播」，滑块要有 label 和当前值。能重播的给一个「重播」按钮（`tl.restart()` 或 `tl.progress(0).play()`）。别写自动无限循环、闪得太快的东西；暂停时也要看得懂。图里的字照样要排好：字号 14–16，行距够，不互相压、不伸出画面。
+- `js` 要是一段能直接运行的脚本：同一个作用域里别用 `let` / `const` 重复声明同名变量（重复声明会让整段脚本一行都不跑）；`document.querySelector('#…')` 用到的 id 都要在 `html` 里有；按钮的 `onclick` 或 `addEventListener` 要真的绑上。写完在心里从头执行一遍。
+
+**安全边界（硬限制）**
+
+- 这块网页在沙箱 iframe 里跑：读不到父页面、`localStorage`、cookie，也调不了学习接口——`parent.document`、`top`、`localStorage` 都会报错。不要试图绕；只用 `gsap`、DOM 和 Canvas。
+- 不能联网：不能有 `<script src>`、外链图片/字体/CSS、`fetch`、`XMLHttpRequest`、`new Image` 外链。要图片就内联 SVG 或 data URI。不要写 `alert / prompt / confirm`、不要开新窗口。
+- `html` + `css` + `js` 加起来不超过 20KB（超过页面不会执行）。只画这个问题需要的两三样东西，不要搭框架、不要内嵌动画库。
+- 静态图和 steps 就能讲清的，不要用 anim。
+
 ## 备注卡片
 
 他在回答里选中一段来问时，问答会出现在侧栏的备注卡片里，卡片只有 300 像素宽。材料里写着「显示在侧栏的备注卡片里」时：
@@ -105,6 +128,7 @@
 - 一两句话就答完，直接说那一段是什么意思、为什么。照样用真术语加大白话。
 - 图要配就配一张小的：viewBox 宽 300，字号 13，东西不超过 4 样。卡片里不用一步步翻。图上的字照样写真名、写完整的话，不压缩成暗号；放不下就少画几样，别把字缩短。
 - 他在备注展开成的整页里问时，照平常的长度答。
+- 卡片里不要用 anim：卡片太窄，交互动画在卡片里只显示一行提示。
 
 ## 复述
 

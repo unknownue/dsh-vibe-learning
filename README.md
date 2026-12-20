@@ -42,6 +42,35 @@
   `baseline` 是本插件不带 route 时会用的 `{ provider, model, reasoningEffort? }`，给「跟随 DSH 默认」标模型名。
   没有 `modelController` 时返回 `{ ok: false, error: 'unavailable' }`，页面把模型标签藏起来（输入框不受影响）。
 
+## 交互动画（anim）：沙箱 iframe + GSAP
+
+回答里多了一种 view kind `anim`：模型给 `html` / `css` / `js`（加上 `title` `alt` `height`），学习页把它放进
+`sandbox="allow-scripts"`（**没有** `allow-same-origin`）的 iframe，用本地 GSAP 3.15.1 跑。
+不是往主页面里写脚本：iframe 是 opaque origin，读不到父页面 DOM、`localStorage`、cookie，也调不了 `api/*`；
+srcdoc 带 CSP `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:`——
+不能联网、不能加载外链资源。
+
+- `assets/vendor/gsap/`：`gsap.min.js` + `DrawSVGPlugin` `MotionPathPlugin` `MorphSVGPlugin` `Flip` `Draggable`
+  `InertiaPlugin` `Physics2DPlugin` `SplitText` `TextPlugin` `CustomEase`（npm `gsap@3.15.1` 的 `dist/*.min.js` 原样；
+  许可见 `NOTICE.txt`，GSAP 现在免费）。页面在挂第一块 anim 时 `fetch('../_vendor/gsap/…')` 读一次并缓存，
+  再把它内联进 iframe 的 srcdoc（每个 iframe 约 230KB；离线、file:// 检查都能跑）。
+- `RENDER.anim` 只放一个 `.anim-slot[data-anim]` 占位（payload 是转义后的 JSON），整块内容进了页面以后
+  `renderAnims(root)` 才挂 iframe；`renderStream` / `renderPending` 都会调用。`#rail` / `.card` 里不挂 iframe：
+  `RENDER.anim(v, true)` 只显示一行「展开看整页」。
+- iframe 内联运行时：跑模型 `js`（之前先放 `gsap` + 注册插件 + 运行时，所以模型 script 的语法错误也会经 `error`
+  事件报回父页面），报 `ready` / `height`（body 实际高度；load + `ResizeObserver` + 80/400ms 定时补测）；
+  收到父页面 `theme` 消息后把新的 CSS 变量写到自己的 `:root`。父页面按 `event.source === iframe.contentWindow`
+  认出是哪个 anim，设 iframe 高度（80–1200px）；收到 `error` 会在槽下面加一行「这段交互动画没跑起来：…」。
+- 传给 iframe 的变量：`--paper --sheet --ink* --rule --accent* --marker* --ok* --r-* --f-body --f-mono`；
+  默认 `html,body{background:var(--sheet);color:var(--ink)}`（不用透明，否则 iframe 是白的）。深浅色切换时
+  `__VL_THEME_SYNC` 里的 `syncAnimTheme()` 往所有 anim iframe postMessage 新变量。
+- 限额：`html`+`css`+`js` ≤ 24,000 字符（spec 说 ≤20KB，超过显示提示而不是执行）；`height` 初值 120–900。
+- 回答规格 `answer-spec.md` 新增「交互动画（anim）」一节：什么时候用（连续运动 / 滑块 / 按钮 / 重播）、三个字段怎么写、
+  GSAP 与插件怎么用、沙箱硬限制（不能 parent / localStorage / fetch / 外链 / alert）、别重复 `let/const` 等。
+- 已知：每次 `renderStream` 重画都会重建 iframe → 动画从头播（以后可缓存节点）；无头 Chrome 的
+  `--virtual-time-budget` 不推进沙箱 iframe 的 rAF/定时器，所以 verify-dom 的 anim 样例用 `tl.progress(1)` 同步走完再收回调；
+  真实时间行为（点开始后状态推进、高度、主题 postMessage、沙箱隔离）用 CDP 探针验证过。
+
 ## 开发
 
 ```powershell

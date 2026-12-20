@@ -426,6 +426,12 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
 .cht { min-width: 0; }
 .cht > svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .cht .hint { padding: 6px 0; }
+/* anim：交互动画（沙箱 iframe 里跑 GSAP）；模型自己给 html/css/js，页面只管装载、高度和主题 */
+.anim-slot { min-width: 0; }
+.anim-frame { display: block; width: 100%; border: 0; background: transparent; }
+.anim-slot > .hint { margin: 0; padding: 8px 0; }
+.anim-slot > .anim-error { color: var(--r-contrast); font-size: 12.5px; padding-top: 6px; }
+.anim-mini { margin: 0; padding: 4px 0; }
 
 /* tree：组成 */
 .tv ul { list-style: none; margin: 0; padding: 0 0 0 26px; }
@@ -728,7 +734,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     set(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* 没有本地存储也能用 */ } },
   };
 
-  const KINDS = { draw: '图', steps: '一步步的图', tree: '组成', web: '关系', flow: '流程', compare: '对比', cause: '因果', analogy: '类比', layers: '分层', instance: '实物', timeline: '历史', scale: '尺度', formula: '公式', chart: '数据图' };
+  const KINDS = { draw: '图', steps: '一步步的图', anim: '交互动画', tree: '组成', web: '关系', flow: '流程', compare: '对比', cause: '因果', analogy: '类比', layers: '分层', instance: '实物', timeline: '历史', scale: '尺度', formula: '公式', chart: '数据图' };
   const REL = { contains: '包含', partOf: '属于', isa: '是一种', kind: '它的一种', needs: '依赖', usedBy: '被依赖', causes: '导致', because: '起因', contrast: '对比', extends: '延伸', example: '例子' };
   const ERR = {
     no_cli: '这台电脑上找不到 claude 命令。装好 Claude Code 后，重新打开学习页。',
@@ -912,6 +918,15 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       const svg = DOMPurify.sanitize(src, { USE_PROFILES: { svg: true, svgFilters: true }, FORBID_TAGS: ['style', 'image', 'foreignObject', 'a', 'script'] });
       return '<div class="dw">' + svg + '</div>';
     },
+    // 交互动画：模型写 html/css/js，页面放进 sandbox="allow-scripts" 的 iframe 里（GSAP 由页面内联进去）。
+    // 模型写的脚本不进本页面；iframe 是 opaque origin、CSP 禁网络，读不到父页面和本地接口。
+    // 这里只放一个槽；真正挂 iframe 在整块内容进了页面以后（renderAnims）。
+    anim(v, small) {
+      if (small) return '<p class="hint anim-mini">交互动画：展开这条备注看整页。</p>';
+      if (!str(v.html) || !str(v.js)) return '';
+      const payload = { html: String(v.html), css: String(v.css || ''), js: String(v.js), height: Math.round(+v.height) || 380 };
+      return '<div class="anim-slot" data-anim="' + esc(JSON.stringify(payload)) + '"><p class="hint">交互动画载入中…</p></div>';
+    },
     // 数据图：只收「哪种图、横竖轴叫什么、几组数」，坐标轴、刻度、图例、配色交给 Vega-Lite 排。
     // 模型给的只是这几样（见 chartSpec），不是任意 Vega-Lite 配置：没有表达式、外部资源、自定义链接的口子。
     // 先摆一个占位；真正画图在整块内容进了页面以后（renderCharts），那里才知道页面的主题颜色。
@@ -928,11 +943,11 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
         (v.read ? '<p class="v-bottom">' + esc(v.read) + '</p>' : '');
     },
   };
-  function viewHTML(v, live) {
+  function viewHTML(v, live, small) {
     const R = RENDER[v.kind];
     if (!R) return '';
     let inner;
-    try { inner = R(v); } catch (e) {
+    try { inner = R(v, small); } catch (e) {
       if (live) return ''; // 还没写完的图，缺东西画不出来是正常的，等下一段
       console.warn('图没画出来', e);
       inner = '<p class="hint">这张图没画出来。</p>';
@@ -1022,7 +1037,96 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     if (!box) return;
     box.querySelectorAll('.cht[data-done]').forEach((el) => { delete el.dataset.done; el.innerHTML = ''; });
     renderCharts(box);
+    syncAnimTheme();
   };
+  // ---------- 交互动画（anim）：模型写 html/css/js，放进沙箱 iframe 里用 GSAP 跑 ----------
+  // 模型给的 JS 不进本页面：iframe 只有 allow-scripts（opaque origin），CSP 禁网络；
+  // 它读不到本页面 DOM、localStorage，也调不了学习接口。GSAP 及插件从本地 _vendor/gsap 读一次，内联进 srcdoc。
+  const GSAP_FILES = ['gsap.min.js', 'DrawSVGPlugin.min.js', 'MotionPathPlugin.min.js', 'MorphSVGPlugin.min.js', 'Flip.min.js', 'Draggable.min.js', 'InertiaPlugin.min.js', 'Physics2DPlugin.min.js', 'SplitText.min.js', 'TextPlugin.min.js', 'CustomEase.min.js'];
+  const GSAP_PLUGINS = ['DrawSVGPlugin', 'MotionPathPlugin', 'MorphSVGPlugin', 'Flip', 'Draggable', 'InertiaPlugin', 'Physics2DPlugin', 'SplitText', 'TextPlugin', 'CustomEase'];
+  const ANIM_MAX_BYTES = 24000;
+  const ANIM_VARS = ['--paper', '--sheet', '--code-bg', '--ink', '--ink-2', '--ink-3', '--rule', '--accent', '--accent-ink', '--accent-soft', '--marker', '--marker-ink', '--ok', '--ok-soft', '--r-contains', '--r-isa', '--r-needs', '--r-causes', '--r-contrast', '--r-extends', '--r-example', '--f-body', '--f-mono'];
+  let gsapSrcP = null;
+  function loadGsapSource() {
+    if (window.__VL_GSAP_SRC) return Promise.resolve(String(window.__VL_GSAP_SRC));
+    if (!gsapSrcP) {
+      gsapSrcP = Promise.all(GSAP_FILES.map((f) => fetch(new URL('../_vendor/gsap/' + f, location.href)).then((r) => (r.ok ? r.text() : '')).catch(() => '')))
+        .then((parts) => parts.filter((s) => s && s.length > 20).join('\n;\n'));
+    }
+    return gsapSrcP;
+  }
+  function animVars() {
+    const cs = getComputedStyle(document.documentElement);
+    const vars = {};
+    for (const k of ANIM_VARS) { const v = cs.getPropertyValue(k).trim(); if (v) vars[k] = v; }
+    return vars;
+  }
+  function animCssVars(vars) { return Object.keys(vars).map((k) => k + ':' + vars[k] + ';').join(''); }
+  function animScriptSafe(s) { return String(s).replace(/<\/script/gi, '<\\/script'); }
+  function animSrcDoc(payload, gsapSrc, vars) {
+    const meta = '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; media-src data: blob:">';
+    const base = 'html,body{margin:0;padding:0;background:var(--sheet);color:var(--ink);font-family:var(--f-body);}*,*::before,*::after{box-sizing:border-box;}';
+    const reg = 'try{if(window.gsap){' + JSON.stringify(GSAP_PLUGINS) + '.forEach(function(n){if(window[n])gsap.registerPlugin(window[n]);});}}catch(e){}';
+    const runtime = '(function(){var root=document.documentElement;function send(m){try{parent.postMessage(Object.assign({__vlAnim:1},m),"*");}catch(e){}}window.addEventListener("error",function(e){send({type:"error",message:String((e&&e.message)||"脚本出错").slice(0,300)});});window.addEventListener("unhandledrejection",function(e){send({type:"error",message:String((e&&e.reason&&e.reason.message)||e.reason||"脚本出错").slice(0,300)});});function measure(){try{var h=Math.ceil(document.body.getBoundingClientRect().height);if(h>0)send({type:"height",height:h});}catch(e){}}window.addEventListener("message",function(e){var d=e.data;if(!d||d.__vlAnimCmd!==1)return;if(d.type==="theme"&&d.vars){for(var k in d.vars)if(Object.prototype.hasOwnProperty.call(d.vars,k))root.style.setProperty(k,d.vars[k]);measure();}});window.addEventListener("load",measure);setTimeout(measure,80);setTimeout(measure,400);if(window.ResizeObserver){try{new ResizeObserver(measure).observe(document.body);}catch(e){}}measure();send({type:"ready"});})();';
+    return '<!doctype html><html lang="zh-CN"><head>' + meta + '<style>:root{' + animCssVars(vars) + '}' + base + '</style><style>' + String(payload.css || '') + '</style></head><body>' + String(payload.html || '') +
+      '<script>' + animScriptSafe(gsapSrc) + '<\/script><script>' + reg + '<\/script><script>' + runtime + '<\/script><script>' + animScriptSafe(payload.js) + '<\/script></body></html>';
+  }
+  function syncAnimTheme() {
+    const vars = animVars();
+    for (const frame of document.querySelectorAll('iframe.anim-frame')) {
+      try { frame.contentWindow.postMessage({ __vlAnimCmd: 1, type: 'theme', vars }, '*'); } catch { /* iframe 已经没了 */ }
+    }
+  }
+  function animFail(slot, text) { slot.innerHTML = '<p class="hint">' + esc(text || '这段交互动画没跑起来。') + '</p>'; }
+  async function renderAnims(root) {
+    if (!root) return;
+    const slots = [...root.querySelectorAll('.anim-slot[data-anim]')].filter((el) => !el.dataset.animMounted && !el.closest('.card, #rail'));
+    for (const slot of slots) {
+      let p = null;
+      try { p = JSON.parse(slot.dataset.anim); } catch { p = null; }
+      if (!p || typeof p.html !== 'string' || typeof p.js !== 'string') { animFail(slot); continue; }
+      slot.dataset.animMounted = '1';
+      if ((p.html.length + String(p.css || '').length + p.js.length) > ANIM_MAX_BYTES) { animFail(slot, '这段交互动画写得太长了，没法在页面里跑（要在 20KB 以内）。'); continue; }
+      let gsapSrc = '';
+      try { gsapSrc = await loadGsapSource(); } catch { gsapSrc = ''; }
+      if (!slot.isConnected) continue;
+      if (!gsapSrc) { animFail(slot, '交互动画运行库没加载起来。'); continue; }
+      try {
+        const frame = document.createElement('iframe');
+        frame.className = 'anim-frame';
+        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.setAttribute('referrerpolicy', 'no-referrer');
+        const fig = slot.closest('.view-fig');
+        const cap = fig ? fig.querySelector('.vt') : null;
+        frame.title = cap ? cap.textContent : '交互动画';
+        frame.style.height = Math.max(120, Math.min(900, Math.round(+p.height) || 380)) + 'px';
+        frame.srcdoc = animSrcDoc(p, gsapSrc, animVars());
+        slot.innerHTML = '';
+        slot.appendChild(frame);
+      } catch (error) {
+        animFail(slot);
+      }
+    }
+  }
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || d.__vlAnim !== 1) return;
+    const frame = [...document.querySelectorAll('iframe.anim-frame')].find((f) => f.contentWindow === e.source);
+    if (!frame) return;
+    if (d.type === 'height') {
+      const h = Math.round(+d.height);
+      if (isFinite(h) && h > 0) frame.style.height = Math.max(80, Math.min(1200, h)) + 'px';
+    } else if (d.type === 'error') {
+      const slot = frame.closest('.anim-slot');
+      if (slot && !slot.querySelector('.anim-error')) {
+        const p = document.createElement('p');
+        p.className = 'hint anim-error';
+        p.textContent = '这段交互动画没跑起来：' + String(d.message || '脚本出错').slice(0, 160);
+        slot.appendChild(p);
+      }
+    }
+  });
+  
   // 画进页面以后：每张图里的 id 加上前缀（几张图都叫 arrow 也不会串）；宽度不超过它画的宽度
   let idSeq = 0;
   function fixDrawings(root) {
@@ -1207,10 +1311,10 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   // 课程的截图在项目的 media/ 里，只认这个目录里的相对地址
   const mediaSrc = (src) => (/^media\/[^/]+$/.test(String(src)) ? 'media/' + encodeURIComponent(String(src).slice(6)) : '');
   // key：这一块是哪个问答的第几块，折叠块靠它记住开着没有
-  function blockHTML(b, key) {
+  function blockHTML(b, key, small) {
     if (!b) return '';
     if (b.t === 'text') return '<div class="md a-text">' + md(b.md) + '</div>';
-    if (b.t === 'view') return viewHTML(b);
+    if (b.t === 'view') return viewHTML(b, undefined, small);
     // 截图：一排小图，点了看大图
     if (b.t === 'img') {
       const items = arr(b.items).filter((it) => it && mediaSrc(it.src));
@@ -1536,7 +1640,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   // 给一步步的图记上是哪个回答的第几块：页面重画后还翻在那一页。
   // class 后面跟什么都认（layer、says……）：以前只认 layer，话画在图里的一步步的图一重画（比如点「问 Claude」）就跳回第一页
   const keySteps = (h, key) => h.replace(/<div class="st(?: [^"]*)?">/, (m) => m.slice(0, -1) + ' data-key="' + esc(key) + '">');
-  const keyedBlockHTML = (b, key) => (b && b.t === 'view' && b.kind === 'steps' ? keySteps(blockHTML(b, key), key) : blockHTML(b, key));
+  const keyedBlockHTML = (b, key, small) => (b && b.t === 'view' && b.kind === 'steps' ? keySteps(blockHTML(b, key), key) : blockHTML(b, key, small));
   function qaHTML(qa) {
     // 旧数据里「换个角度」加上的图，接在原回答后面
     const blocks = arr(qa.blocks).concat(...arr(qa.extra).map((ex) => arr(ex.blocks)));
@@ -1653,7 +1757,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     const draft = S.draft && S.draft.t === n.t;
     const count = qs.length + (pend ? 1 : 0);
     // 卡片里的一步步的图也记着翻到哪一页，和整页里同一个回答用同一个记号
-    let body = qs.map((q) => '<div class="cq">' + esc(q.q) + '</div><div class="ca">' + arr(q.blocks).map((b, i) => keyedBlockHTML(b, q.id + ':' + i)).join('') + '</div>').join('');
+    let body = qs.map((q) => '<div class="cq">' + esc(q.q) + '</div><div class="ca">' + arr(q.blocks).map((b, i) => keyedBlockHTML(b, q.id + ':' + i, true)).join('') + '</div>').join('');
     if (pend) body += '<div class="cq">' + esc(S.pending.q) + '</div><div class="ca" id="pending">' + pendingInner() + '</div>';
     const btns = (count > 1 ? '<span>' + count + ' 条问答</span>' : '<span></span>') +
       (draft && !pend ? '<button type="button" class="linkish" data-cancel>取消</button>' : qs.length ? '<span class="card-acts">' + cpickHTML(n.t, 'cpick') + delHTML(n.t) + '</span>' : '');
@@ -1710,6 +1814,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     renderCharts($('stream'));
     linkTimes($('stream'));
     applySteps($('stream'));
+    renderAnims($('stream'));
     for (const qa of qs) { applyMarks(qa); applyAnchors(qa); }
     document.querySelectorAll('.card-input').forEach((el) => { if (el.value) fit(el, 120); });
     if (focused) { const el = document.querySelector('.card-input[data-t="' + CSS.escape(focused) + '"]'); if (el) el.focus({ preventScroll: true }); }
@@ -1731,6 +1836,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     el.innerHTML = pendingInner();
     fixDrawings(el);
     applySteps(el);
+    renderAnims(el);
     if (!el.closest('.card') && atBottom) box.scrollTop = box.scrollHeight;
     renderComposer();
   }

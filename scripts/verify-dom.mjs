@@ -52,6 +52,13 @@ if (!chrome) {
   console.error('找不到 Chrome / Edge。装一个，或者用环境变量 CHROME 指定路径。');
   process.exit(1);
 }
+// 交互动画的样例：模型写的 html + js（GSAP 时间线）。内容高度 260，初始 height 写 120，让页面自己调高。
+const ANIM_FIXTURE_HTML = '<div id="anim-stage" style="height:260px;position:relative;border:1px solid var(--rule);border-radius:10px;overflow:hidden"><div id="anim-box" style="position:absolute;left:10px;top:20px;width:44px;height:44px;border-radius:8px;background:var(--accent)"></div><p style="position:absolute;left:12px;bottom:10px;margin:0">交互动画样例</p></div>';
+// 无头 Chrome 的 --virtual-time-budget 不推进沙箱 iframe 里的 rAF / 定时器，用 tl.progress(1) 同步走完再收回调
+const ANIM_FIXTURE_JS = "var tl=gsap.timeline(); tl.to('#anim-box',{x:260,duration:0.2,ease:'none'}).to('#anim-box',{y:110,duration:0.2,ease:'none'}).call(function(){parent.postMessage({__vlAnimTest:'done'},'*');}); tl.progress(1); try{window.parent.document.body.setAttribute('data-anim-leak','1');parent.postMessage({__vlAnimTest:'leak'},'*');}catch(e){parent.postMessage({__vlAnimTest:'blocked'},'*');} try{localStorage.setItem('anim-leak','1');parent.postMessage({__vlAnimTest:'ls'},'*');}catch(e){parent.postMessage({__vlAnimTest:'ls-blocked'},'*');}";
+// 页面在正式环境从 _vendor/gsap/ 一个文件一个文件读；file:// 下 fetch 不通，这里像前端的库一样直接喂给页面。
+const GSAP_FILES = ['gsap.min.js', 'DrawSVGPlugin.min.js', 'MotionPathPlugin.min.js', 'MorphSVGPlugin.min.js', 'Flip.min.js', 'Draggable.min.js', 'InertiaPlugin.min.js', 'Physics2DPlugin.min.js', 'SplitText.min.js', 'TextPlugin.min.js', 'CustomEase.min.js'];
+const GSAP_SRC = GSAP_FILES.map((f) => fs.readFileSync(path.join(ASSETS, 'vendor', 'gsap', f), 'utf8')).join('\n;\n');
 const fixture = {
   id: 'zz-check', at: '9999-01-01T00:00:00Z', q: '（排版检查用的样例：11 种图）',
   marks: [{ start: 0, end: 5, text: '一句话回答' }],
@@ -86,6 +93,8 @@ const fixture = {
     { t: 'view', kind: 'steps', title: '旧值让位给新值', alt: '两页，第二页的新格子把第一页的旧数字盖住', steps: [{ md: '第一页：格子里是 6' }, { md: '第二页：格子换成 9' }], svg: '<svg viewBox="0 0 720 140"><g data-step="1"><rect x="20" y="20" width="140" height="70" rx="8" style="fill:var(--accent-soft);stroke:var(--accent)"/><text x="90" y="62" text-anchor="middle" font-size="22">6</text></g><g data-step="2"><rect x="20" y="20" width="140" height="70" rx="8" style="fill:var(--marker);stroke:var(--ink-3)"/><text x="90" y="62" text-anchor="middle" font-size="22">9</text></g></svg>' },
     // 边讲边画：每页的话画在图里（data-say），上面不放说明；翻过去以后变淡
     { t: 'view', kind: 'steps', title: '边讲边画', alt: '三页，话在图里', steps: [{ say: '第一页的话' }, { say: '第二页的话' }, { say: '第三页的话' }], svg: '<svg viewBox="0 0 600 120"><g data-say="1"><text x="20" y="30">第一页的话</text></g><g data-step="2"><rect x="300" y="40" width="120" height="30" rx="6" style="fill:var(--accent-soft)"/></g><g data-say="2"><text x="20" y="60">第二页的话</text></g><g data-say="3"><text x="20" y="90">第三页的话</text></g></svg>' },
+    // 交互动画：沙箱 iframe + 本地 GSAP；自己报高度、读不到父页面和 localStorage
+    { t: 'view', kind: 'anim', title: '交互动画样例：蓝色方块走两步', alt: '蓝色方块在框里走两步；自动播放，带重播按钮', height: 120, html: ANIM_FIXTURE_HTML, js: ANIM_FIXTURE_JS },
     { t: 'img', items: [{ src: 'media/样例.jpg', caption: '一张截图的说明，长一点看看换行' }, { src: 'media/样例二.jpg', caption: '第二张' }] },
     { t: 'fold', kind: 'quiz', title: 'Q1　一道自测题，题目比较长，看看折起来的时候怎么换行', md: '答案。' },
   ],
@@ -126,6 +135,11 @@ const MODELS = {
 const probe = `<script>
 window.__VL_DATA = ${JSON.stringify(DATA).replace(/</g, '\\u003c')};
 window.__VL_MODELS = ${JSON.stringify(MODELS).replace(/</g, '\\u003c')};
+window.__VL_GSAP_SRC = ${JSON.stringify(GSAP_SRC).replace(/</g, '\\u003c')};
+window.__VL_ANIM_TEST = { msgs: [] };
+window.addEventListener('message', (e) => { var d = e.data; if (d && d.__vlAnimTest) window.__VL_ANIM_TEST.msgs.push(d); });
+window.__VL_ANIM_TEST.cmd = [];
+window.addEventListener('message', (e) => { var d = e.data; if (d && d.__vlAnim === 1) window.__VL_ANIM_TEST.cmd.push(Object.assign({ srcMatch: [...document.querySelectorAll('iframe.anim-frame')].some((f) => f.contentWindow === e.source) }, d)); });
 window.__VL_ERRORS = [];
 window.__VL_COURSE = false;
 window.__VL_PARTS = [];
@@ -861,6 +875,25 @@ const runner = `<script>
       if (!document.querySelector('#main .qa[data-qa="zz-check"]')) out.push({ where: '删除备注', kind: '删了备注，原来的回答也不见了', detail: '' });
       checkStream('删除备注以后');
     },
+    async () => {
+      // 交互动画：沙箱 iframe 里有本地 GSAP，模型脚本能跑、按内容报高度；它读不到父页面、用不了 localStorage。
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      let slot = sample().querySelector('.anim-slot');
+      if (!slot) { out.push({ where: '交互动画', kind: '样例没有交互动画的槽位', detail: '' }); return; }
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      slot = sample().querySelector('.anim-slot');
+      let frame = null;
+      frame = slot && slot.querySelector('iframe.anim-frame');
+      if (!slot) { out.push({ where: '交互动画', kind: '滚动后槽位不见了', detail: '' }); return; }
+      if (!frame) { out.push({ where: '交互动画', kind: '没有挂上 iframe', detail: (slot.textContent || '').slice(0, 60) }); return; }
+      if (frame.getAttribute('sandbox') !== 'allow-scripts') out.push({ where: '交互动画', kind: 'iframe 的 sandbox 应该是 allow-scripts', detail: String(frame.getAttribute('sandbox')) });
+      const sd = frame.getAttribute('srcdoc') || '';
+      for (const want of ["default-src 'none'", "script-src 'unsafe-inline'", 'gsap', 'anim-box']) if (!sd.includes(want)) out.push({ where: '交互动画', kind: 'srcdoc 里少了 ' + want, detail: '' });
+      const msgs = window.__VL_ANIM_TEST.msgs.map((m) => (m.__vlAnimTest === 'tick' ? 'tick:' + m.p : m.__vlAnimTest));
+      for (const want of ['done', 'blocked', 'ls-blocked']) if (!msgs.includes(want)) out.push({ where: '交互动画', kind: 'iframe 里没有收到 ' + want, detail: msgs.slice(-10).join(',') });
+      if (msgs.includes('leak') || msgs.includes('ls')) out.push({ where: '交互动画', kind: '沙箱里还能读到父页面或 localStorage', detail: msgs.join(',') });
+      if (document.body.getAttribute('data-anim-leak')) out.push({ where: '交互动画', kind: 'iframe 改到了父页面的 DOM', detail: '' });
+    },
   ];
   let i = 0;
   function next() {
@@ -872,8 +905,11 @@ const runner = `<script>
       document.body.appendChild(pre);
       return;
     }
-    try { steps[i++](); } catch (e) { out.push({ where: '-', kind: '检查脚本出错', detail: String(e) }); }
-    setTimeout(next, 400);
+    let r = null;
+    try { r = steps[i++](); } catch (e) { out.push({ where: '-', kind: '检查脚本出错', detail: String(e) }); }
+    if (r && typeof r.then === 'function') {
+      r.then(() => setTimeout(next, 0), (e) => { out.push({ where: '-', kind: '检查脚本出错', detail: String(e) }); setTimeout(next, 0); });
+    } else setTimeout(next, 400);
   }
   setTimeout(next, 2500);
 })();
@@ -899,7 +935,7 @@ for (const [label, size] of [['宽屏', '1500,900'], ['中等窗口', '1143,1000
   const issues = JSON.parse(m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
   const seen = new Set();
   const uniq = issues.filter((x) => { const k = x.where + x.kind + x.detail; if (seen.has(k)) return false; seen.add(k); return true; });
-  if (!uniq.length) { console.log(`${label}（${size.replace(',', '×')}）：没问题。自己画的图和现成格式都画出来了，边讲边画的图话在图里、翻过去变淡；备注对齐、能点开、单击能展开成整页、能标颜色；左边的目录只列页、一页一行、备注页缩进、不贴正文；没有备注的页在窗口正中，大窗口里跟着放大；能标记、能取消标记、问题里也能标记、能加新备注；地图一页一块、能跳，标记在地图里、点了能跳到那处标记，按住右键能拖动地图；「返回」能一步步退回去，往上走不多记步，直接打开的备注页一层层往上，退到头带人出项目；复述图标、复述页、收进思维模型、复述合集、新开复述都对；备注能删，点两下才删，连同下面挂着的一起删；图上压在一起的字会自己让开、出到图外的字会拉回来，没压着的不动；答案卡片能调大小（−/+ 每次 5%、滑杆 50–200%、点百分比回 100%、Ctrl+滚轮），缩小时备注卡片还对得准；数据图（chart）用 Vega-Lite 画出来、轴名和图例都在，页面重画后还在；对话框里的回答模型按 DSH 目录分组，选了模型出思考强度（默认项标模型默认），改选写 localStorage，选回默认清掉。`); continue; }
+  if (!uniq.length) { console.log(`${label}（${size.replace(',', '×')}）：没问题。自己画的图和现成格式都画出来了，边讲边画的图话在图里、翻过去变淡；备注对齐、能点开、单击能展开成整页、能标颜色；左边的目录只列页、一页一行、备注页缩进、不贴正文；没有备注的页在窗口正中，大窗口里跟着放大；能标记、能取消标记、问题里也能标记、能加新备注；地图一页一块、能跳，标记在地图里、点了能跳到那处标记，按住右键能拖动地图；「返回」能一步步退回去，往上走不多记步，直接打开的备注页一层层往上，退到头带人出项目；复述图标、复述页、收进思维模型、复述合集、新开复述都对；备注能删，点两下才删，连同下面挂着的一起删；图上压在一起的字会自己让开、出到图外的字会拉回来，没压着的不动；答案卡片能调大小（−/+ 每次 5%、滑杆 50–200%、点百分比回 100%、Ctrl+滚轮），缩小时备注卡片还对得准；数据图（chart）用 Vega-Lite 画出来、轴名和图例都在，页面重画后还在；对话框里的回答模型按 DSH 目录分组，选了模型出思考强度（默认项标模型默认），改选写 localStorage，选回默认清掉；交互动画在沙箱 iframe 里用本地 GSAP 跑起来（同步时间线），读不到父页面和 localStorage。`); continue; }
   total += uniq.length;
   console.log(`${label}（${size.replace(',', '×')}）：${uniq.length} 处问题`);
   for (const x of uniq) console.log(`- [${x.where}] ${x.kind}${x.detail ? '：' + x.detail : ''}`);
