@@ -363,6 +363,8 @@ const runner = `<script>
       chip.click();
       if (pop.hidden) { out.push({ where: '模型选择', kind: '点标签没弹出模型菜单', detail: '' }); return; }
       if (pop.getBoundingClientRect().bottom > rowRect.top + 2) out.push({ where: '模型选择', kind: '模型菜单没有浮在输入框上方', detail: '' });
+      const popRect = pop.getBoundingClientRect();
+      if (popRect.top < 4 || popRect.left < 4 || popRect.right > innerWidth - 4) out.push({ where: '模型选择', kind: '模型菜单超出了窗口', detail: '' });
       const groups = [...pop.querySelectorAll('.mpop-grp')].map((el) => el.textContent);
       if (groups.join(',') !== 'Provider One,Provider Two') out.push({ where: '模型选择', kind: '没有按 DSH 的 provider 分组', detail: groups.join(',') });
       if (!item('跟随 DSH 默认') || !item('跟随 DSH 默认').classList.contains('on')) out.push({ where: '模型选择', kind: '默认项不对', detail: '' });
@@ -1082,7 +1084,9 @@ const homeRunner = `<script>
     const pop = $('model-pop');
     if (!pop || pop.hidden) out.push({ where: '首页', kind: '首页点模型标签没弹出菜单' });
     else {
-      if (pop.getBoundingClientRect().bottom > comp.top + 2) out.push({ where: '首页', kind: '首页模型菜单没有浮在输入框上方', detail: '' });
+      const pr = pop.getBoundingClientRect();
+      if (pr.top < 4 || pr.bottom > innerHeight - 4 || pr.left < 4 || pr.right > innerWidth - 4) out.push({ where: '首页', kind: '首页模型菜单超出了窗口', detail: JSON.stringify({ top: Math.round(pr.top), bottom: Math.round(pr.bottom), left: Math.round(pr.left), right: Math.round(pr.right), w: innerWidth, h: innerHeight }) });
+      if (!(pr.bottom <= comp.top + 2 || pr.top >= comp.bottom - 2)) out.push({ where: '首页', kind: '首页模型菜单压在输入框上了', detail: '' });
       const items = [...pop.querySelectorAll('.mpop-i')];
       const names = [...pop.querySelectorAll('.mpop-grp')].map((x) => x.textContent).join(',');
       if (names !== 'Provider One,Provider Two') out.push({ where: '首页', kind: '首页模型菜单没按 provider 分组', detail: names });

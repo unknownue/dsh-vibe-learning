@@ -969,9 +969,18 @@ button, textarea, input { font: inherit; color: inherit; }
     const r = chip.getBoundingClientRect();
     const box = (chip.closest('.ask-row') || chip.closest('.composer') || chip.parentElement).getBoundingClientRect();
     const w = Math.min(320, window.innerWidth - 16);
+    const above = Math.round(box.top - 16);
+    const below = Math.round(window.innerHeight - box.bottom - 16);
     pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
-    pop.style.bottom = Math.round(window.innerHeight - box.top + 8) + 'px';
-    pop.style.maxHeight = Math.max(120, Math.min(420, Math.round(box.top - 24))) + 'px';
+    if (below > above) {
+      pop.style.top = Math.round(box.bottom + 8) + 'px';
+      pop.style.bottom = 'auto';
+      pop.style.maxHeight = Math.max(80, Math.min(420, below)) + 'px';
+    } else {
+      pop.style.top = 'auto';
+      pop.style.bottom = Math.round(window.innerHeight - box.top + 8) + 'px';
+      pop.style.maxHeight = Math.max(80, Math.min(420, above)) + 'px';
+    }
     pop.hidden = false;
     chip.setAttribute('aria-expanded', 'true');
     const focusOn = pop.querySelector('.mpop-i.on') || pop.querySelector('.mpop-i');

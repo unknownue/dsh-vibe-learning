@@ -45,6 +45,8 @@
   （首页级路由），菜单样式/分组/思考强度/`dvl-model` 存储和问答页一致；选好后进入新项目，第一问由学习页读取同一个
   `localStorage` 的 `dvl-model` 带 `route` 发出。首页没有 `.ask-row`，菜单锚点用 `chip.closest('.ask-row') || chip.closest('.composer')`。
   首页的 `loadModels()` 在脚本末尾调用；`verify-dom` 的首页用例注入 `window.__VL_MODELS`（file:// 没法 fetch）并检查标签、分组、选 Max、写回默认。
+- **菜单不超框**：`openModelPop` 会比较输入框上方/下方的剩余空间——首页输入框靠上，下面空间大，菜单贴着输入框下沿往下弹；
+  问答页输入框在底部，仍往上弹。`maxHeight` 也被限制在所选方向的空间内（80–420px，超出滚动）。
 
 ## 交互动画（anim）：沙箱 iframe + GSAP
 
