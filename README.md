@@ -41,6 +41,10 @@
 - `GET /api/models`（及 `<slug>/api/models`）→ `{ ok: true, catalog, baseline }`：`catalog` 是 DSH `modelController.catalog()` 原样；
   `baseline` 是本插件不带 route 时会用的 `{ provider, model, reasoningEffort? }`，给「跟随 DSH 默认」标模型名。
   没有 `modelController` 时返回 `{ ok: false, error: 'unavailable' }`，页面把模型标签藏起来（输入框不受影响）。
+- **首页（开新项目）的输入框里也有同一颗模型标签**（`assets/home.html` 的 `.mchip` + `.mpop`）：点是 `GET /dsh-vibe-learning/api/models`
+  （首页级路由），菜单样式/分组/思考强度/`dvl-model` 存储和问答页一致；选好后进入新项目，第一问由学习页读取同一个
+  `localStorage` 的 `dvl-model` 带 `route` 发出。首页没有 `.ask-row`，菜单锚点用 `chip.closest('.ask-row') || chip.closest('.composer')`。
+  首页的 `loadModels()` 在脚本末尾调用；`verify-dom` 的首页用例注入 `window.__VL_MODELS`（file:// 没法 fetch）并检查标签、分组、选 Max、写回默认。
 
 ## 交互动画（anim）：沙箱 iframe + GSAP
 

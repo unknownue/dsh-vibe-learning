@@ -1070,6 +1070,37 @@ const homeRunner = `<script>
   const se = document.scrollingElement;
   if (se.scrollHeight > innerHeight + 1) out.push({ where: '首页', kind: '整页会滚动', detail: se.scrollHeight + ' > ' + innerHeight });
   if (se.scrollWidth > innerWidth + 1) out.push({ where: '首页', kind: '横向溢出', detail: se.scrollWidth + ' > ' + innerWidth });
+  // 首页输入框里的回答模型标签：复用 DSH 的模型目录（注入的 window.__VL_MODELS），和问答页一样不另占一行
+  const chip = $('model-chip');
+  if (!chip || chip.hidden) out.push({ where: '首页', kind: '首页输入框里没有回答模型标签' });
+  else {
+    if ($('model-chip-name').textContent !== 'Model One') out.push({ where: '首页', kind: '首页模型标签默认文案不对', detail: $('model-chip-name').textContent });
+    const comp = chip.closest('.composer').getBoundingClientRect();
+    const cr = chip.getBoundingClientRect();
+    if (cr.top < comp.top - 1 || cr.bottom > comp.bottom + 1) out.push({ where: '首页', kind: '模型标签跑到输入框外面了', detail: '' });
+    chip.click();
+    const pop = $('model-pop');
+    if (!pop || pop.hidden) out.push({ where: '首页', kind: '首页点模型标签没弹出菜单' });
+    else {
+      if (pop.getBoundingClientRect().bottom > comp.top + 2) out.push({ where: '首页', kind: '首页模型菜单没有浮在输入框上方', detail: '' });
+      const items = [...pop.querySelectorAll('.mpop-i')];
+      const names = [...pop.querySelectorAll('.mpop-grp')].map((x) => x.textContent).join(',');
+      if (names !== 'Provider One,Provider Two') out.push({ where: '首页', kind: '首页模型菜单没按 provider 分组', detail: names });
+      if (items.length !== 3) out.push({ where: '首页', kind: '首页模型菜单条目数不对', detail: String(items.length) });
+      const m1 = items.find((b) => b.dataset.mp === 'model' && b.textContent.includes('Model One'));
+      if (m1) m1.click();
+      if (pop.hidden) out.push({ where: '首页', kind: '首页选带思考强度的模型后菜单不该直接关' });
+      const maxBtn = [...pop.querySelectorAll('.mpop-i')].find((b) => b.textContent.includes('Max'));
+      if (maxBtn) maxBtn.click();
+      if ($('model-chip-name').textContent !== 'Model One · Max') out.push({ where: '首页', kind: '首页选完模型/思考强度标签没更新', detail: $('model-chip-name').textContent });
+      let stored = null; try { stored = JSON.parse(localStorage.getItem('dvl-model') || 'null'); } catch { /* 无效 JSON */ }
+      if (!stored || stored.provider !== 'p1' || stored.model !== 'm1' || stored.reasoningEffort !== 'max') out.push({ where: '首页', kind: '首页选择没写进 dvl-model', detail: JSON.stringify(stored) });
+      chip.click();
+      const defBtn = [...pop.querySelectorAll('.mpop-i')].find((b) => b.dataset.mp === 'default');
+      if (defBtn) defBtn.click();
+      if (localStorage.getItem('dvl-model') != null) out.push({ where: '首页', kind: '首页选回默认没清掉 dvl-model' });
+    }
+  }
   if (new URLSearchParams(location.search).get('theme') === 'dark' && document.documentElement.dataset.theme !== 'dark') {
     out.push({ where: '首页', kind: '?theme=dark 没生效', detail: String(document.documentElement.dataset.theme) });
   }
@@ -1084,6 +1115,7 @@ function writeHomeFile(name, data, query) {
   const file = path.join(tmp, name);
   const html = homeHtml(ASSETS, { ...data, page: 1, embed: 'iframe' })
     .replaceAll('"_vendor/', '"' + VENDOR + '/')
+    .replace('</main>', '</main>\n<script>window.__VL_MODELS = ' + JSON.stringify(MODELS).replace(/</g, '\\u003c') + ';</script>')
     .replace(/<\/html>\s*$/, homeRunner + '\n</html>\n');
   fs.writeFileSync(file, html);
   return 'file://' + file + (query || '');
@@ -1116,7 +1148,7 @@ for (const [label, url, size] of homePasses) {
   }
   const issues = JSON.parse(found[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
   if (issues.length === 0) {
-    console.log(`首页 ${label}（${size.replace(',', '×')}）：没问题。项目行带记号、正在准备有状态点、删除两下确认；思维模型的图清理后画进卡片、深链带项目；宽屏两栏、窄屏单栏；页面不整页滚动、不横向溢出。`);
+    console.log(`首页 ${label}（${size.replace(',', '×')}）：没问题。项目行带记号、正在准备有状态点、删除两下确认；思维模型的图清理后画进卡片、深链带项目；输入框里的回答模型标签能按 DSH 目录选模型和思考强度，写 dvl-model；宽屏两栏、窄屏单栏；页面不整页滚动、不横向溢出。`);
   } else {
     total += issues.length;
     console.log(`首页 ${label}（${size.replace(',', '×')}）：${issues.length} 处问题`);
