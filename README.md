@@ -23,6 +23,25 @@
 
 数据（`topic.json`、`data/qa/<id>.json`、`files/`、`_deleted/`）的格式与上游 `schema.md` 一致。
 
+## 回答模型 / 思考强度（对话框里选）
+
+- **和 DSH 的输入框一样，模型选择不另占一行**：输入框里面左边是一个小标签（当前模型名，例如 `deepseek-flash ▾`；
+  选了思考强度就是 `deepseek-flash · Max ▾`）。点它在输入框**上方**弹菜单（`position: fixed`，按窗口高度限高、可滚）：
+  先按 provider 分组列模型（第一项「跟随 DSH 默认」，带思考强度的模型右边有 `›`），点有 efforts 的模型再进一层
+  列该模型的 `reasoning.efforts`（首项「默认（<defaultEffort 名>）」，下面每项用 DSH 的 `name`，description 作为小字）；
+  没有 efforts 的模型选完直接关。`‹` 返回模型列表，Esc / 点外面 / 窗口 resize 关掉。
+  模型列表与思考强度来自 DSH 自己的 `modelController.catalog()`（host 的 `GET …/api/models`，首页级和
+  `/dsh-vibe-learning/<slug>/api/models` 都有——页面在 `/<slug>/` 下，相对 `api/models` 落在项目路由），不另配一份。
+- 选择记在本机 `localStorage` 的 `dvl-model`（所有项目共用）：`{ provider, model, reasoningEffort? }`；
+  选回「跟随 DSH 默认」就清掉记录。**只影响之后的问题**：
+  `POST …/api/ask` 的可选 `route: { provider, model, reasoningEffort? }` 会成为这一次 `ctx.llm.prepareCall`
+  的 config 里的 provider/model/reasoningEffort（不改 `cordis.patch.yml`）；`route` 形状不合法就当没传，
+  仍走 `resolveRoute`（行配置 provider/model，否则 `agentDefaultModel.currentSelection()`）。
+  换模型时思考强度先回到「默认」；新模型没有该 effort 时会把它从记录里清掉。
+- `GET /api/models`（及 `<slug>/api/models`）→ `{ ok: true, catalog, baseline }`：`catalog` 是 DSH `modelController.catalog()` 原样；
+  `baseline` 是本插件不带 route 时会用的 `{ provider, model, reasoningEffort? }`，给「跟随 DSH 默认」标模型名。
+  没有 `modelController` 时返回 `{ ok: false, error: 'unavailable' }`，页面把模型标签藏起来（输入框不受影响）。
+
 ## 开发
 
 ```powershell

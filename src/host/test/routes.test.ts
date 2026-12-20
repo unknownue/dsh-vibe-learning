@@ -7,11 +7,12 @@ import { test } from "node:test";
 
 import { assetsDir, resolveConfig } from "../config";
 import { ROUTE_BASE } from "../http";
+import type { ModelCatalogApi } from "../models";
 import { createHandler } from "../routes";
 import type { StorageSettingsApi } from "../storage-settings";
 import { readJson, topicDir, writeJson } from "../store";
 import type { QaDoc } from "../types";
-import { fakeHost, remove, sampleQa, sampleTopic, tempDataDir } from "./fixture";
+import { fakeHost, remove, sampleQa, sampleTopic, tempDataDir, type FakeHost } from "./fixture";
 
 interface Harness {
   base: string;
@@ -19,7 +20,7 @@ interface Harness {
   close(): Promise<void>;
 }
 
-async function start(options: { failWith?: Error; settings?: StorageSettingsApi } = {}): Promise<Harness> {
+async function start(options: { failWith?: Error; settings?: StorageSettingsApi; models?: ModelCatalogApi; host?: FakeHost } = {}): Promise<Harness> {
   const dataDir = tempDataDir();
   const dir = topicDir(dataDir, "demo");
   writeJson(join(dir, "topic.json"), sampleTopic("demo"));
@@ -28,7 +29,7 @@ async function start(options: { failWith?: Error; settings?: StorageSettingsApi 
   writeJson(join(dir, "data", "qa", "qa1.json"), sampleQa("qa1"));
   writeFileSync(join(dir, "files", "速查.md"), "# 速查\n", "utf8");
 
-  const host = fakeHost({ failWith: options.failWith });
+  const host = options.host ?? fakeHost({ failWith: options.failWith });
   const handler = createHandler({
     host,
     config: resolveConfig({ dataDir, research: "off" }),
@@ -36,6 +37,7 @@ async function start(options: { failWith?: Error; settings?: StorageSettingsApi 
     assetsDir: assetsDir(),
     log: () => {},
     settings: options.settings,
+    models: options.models,
   });
   const server: Server = createServer((request, response) => {
     void handler(request, response);
@@ -310,6 +312,71 @@ test("a new project is created and a project can be deleted", async () => {
     assert.equal(removed.status, 200);
     assert.equal((await fetch(`${harness.base}/demo/`)).status, 404);
     assert.equal((await fetch(`${harness.base}/api/project?slug=demo`, { method: "DELETE" })).status, 404);
+  } finally {
+    await harness.close();
+  }
+});
+
+test("the models API proxies DSH's model catalog plus the plugin baseline, or reports it unavailable", async () => {
+  const catalog = {
+    default: { provider: "p1", model: "m1", reasoningEffort: "high" },
+    routableProviders: ["p1"],
+    groups: [{ id: "p1", name: "Provider One", models: [{ id: "m1", name: "Model One", reasoning: { efforts: [{ id: "high", name: "High" }, { id: "max", name: "Max" }], defaultEffort: "high" } }] }],
+    failures: [],
+  };
+  const models: ModelCatalogApi = { read: async () => ({ catalog, baseline: { provider: "p1", model: "m1" } }) };
+  const harness = await start({ models });
+  try {
+    const response = await fetch(`${harness.base}/api/models`);
+    assert.equal(response.status, 200);
+    const body = (await response.json()) as { ok: boolean; catalog: typeof catalog; baseline: { provider: string; model: string } };
+    assert.equal(body.ok, true);
+    assert.equal(body.baseline.model, "m1");
+    assert.equal(body.catalog.groups[0]?.models[0]?.reasoning?.efforts[0]?.id, "high");
+    // the page lives under /<slug>/ and calls the relative `api/models` → the per-project route must answer too
+    const project = await fetch(`${harness.base}/demo/api/models`);
+    assert.equal(project.status, 200);
+    const projectBody = (await project.json()) as { ok: boolean; baseline: { model: string } };
+    assert.equal(projectBody.ok, true);
+    assert.equal(projectBody.baseline.model, "m1");
+  } finally {
+    await harness.close();
+  }
+
+  const bare = await start();
+  try {
+    assert.deepEqual(await (await fetch(`${bare.base}/api/models`)).json(), { ok: false, error: "unavailable" });
+    assert.deepEqual(await (await fetch(`${bare.base}/demo/api/models`)).json(), { ok: false, error: "unavailable" });
+  } finally {
+    await bare.close();
+  }
+});
+
+test("a posted route overrides the model and reasoning effort for one answer, malformed routes fall back", async () => {
+  const host = fakeHost();
+  const calls: Array<Record<string, unknown>> = [];
+  const original = host.llm.prepareCall;
+  host.llm.prepareCall = async (config, signal) => {
+    calls.push(config);
+    return original.call(host.llm, config, signal);
+  };
+  const harness = await start({ host });
+  try {
+    const ask = (route: unknown) =>
+      fetch(`${harness.base}/demo/api/ask`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ turns: [{ role: "user", content: "复利是什么" }], route }),
+      });
+    const response = await ask({ provider: "chosen", model: "model-x", reasoningEffort: "max" });
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /"model":"model-x"/);
+    assert.deepEqual(calls[0], { provider: "chosen", model: "model-x", maxTokens: 12000, reasoningEffort: "max" });
+
+    // an empty or malformed route is ignored → the agent default model is used
+    const bad = await ask({ provider: "", model: "" });
+    assert.match(await bad.text(), /"model":"test-model"/);
+    assert.equal(calls[1]?.model, "test-model");
   } finally {
     await harness.close();
   }

@@ -82,6 +82,8 @@ const fixture = {
     { t: 'view', kind: 'steps', title: '一步步', alt: '两步', steps: [{ svg: '<svg viewBox="0 0 720 120"><rect x="20" y="20" width="200" height="80" rx="10" style="fill:var(--accent-soft)"/><text x="120" y="66" text-anchor="middle">第一步</text></svg>', md: '第一步的说明' }, { svg: '<svg viewBox="0 0 720 120"><rect x="260" y="20" width="200" height="80" rx="10" style="fill:var(--marker)"/><text x="360" y="66" text-anchor="middle">第二步</text></svg>', md: '第二步的说明，长一点，看看会不会撑出框。' }] },
     // 一张图分几页亮出来（页面上 AI 的回答用的）：底子一直在，data-step="2" 第 2 页起出来，"2-2" 只在第 2 页，"3" 第 3 页起
     { t: 'view', kind: 'steps', title: '一张图分几页亮', alt: '三页', steps: [{ md: '第一页只有底子' }, { md: '第二页多出一个框，外面亮一圈' }, { md: '第三页再多一个框，亮的那圈没了' }], svg: '<svg viewBox="0 0 720 120"><rect x="20" y="20" width="200" height="80" rx="10" style="fill:var(--accent-soft)"/><g data-step="2"><rect x="260" y="20" width="200" height="80" rx="10" style="fill:var(--sheet);stroke:var(--ink-3)"/></g><rect data-step="2-2" x="255" y="15" width="210" height="90" rx="12" style="fill:none;stroke:var(--marker);stroke-width:4"/><g data-step="3"><rect x="500" y="20" width="200" height="80" rx="10" style="fill:var(--marker)"/></g></svg>' },
+    // 分页图里「先写字、再画实心格子把旧字盖住」是换掉旧值的正规画法：被完整盖住的旧字不该被 relax 挪出来（不然会凭空多一个旧值）
+    { t: 'view', kind: 'steps', title: '旧值让位给新值', alt: '两页，第二页的新格子把第一页的旧数字盖住', steps: [{ md: '第一页：格子里是 6' }, { md: '第二页：格子换成 9' }], svg: '<svg viewBox="0 0 720 140"><g data-step="1"><rect x="20" y="20" width="140" height="70" rx="8" style="fill:var(--accent-soft);stroke:var(--accent)"/><text x="90" y="62" text-anchor="middle" font-size="22">6</text></g><g data-step="2"><rect x="20" y="20" width="140" height="70" rx="8" style="fill:var(--marker);stroke:var(--ink-3)"/><text x="90" y="62" text-anchor="middle" font-size="22">9</text></g></svg>' },
     // 边讲边画：每页的话画在图里（data-say），上面不放说明；翻过去以后变淡
     { t: 'view', kind: 'steps', title: '边讲边画', alt: '三页，话在图里', steps: [{ say: '第一页的话' }, { say: '第二页的话' }, { say: '第三页的话' }], svg: '<svg viewBox="0 0 600 120"><g data-say="1"><text x="20" y="30">第一页的话</text></g><g data-step="2"><rect x="300" y="40" width="120" height="30" rx="6" style="fill:var(--accent-soft)"/></g><g data-say="2"><text x="20" y="60">第二页的话</text></g><g data-say="3"><text x="20" y="90">第三页的话</text></g></svg>' },
     { t: 'img', items: [{ src: 'media/样例.jpg', caption: '一张截图的说明，长一点看看换行' }, { src: 'media/样例二.jpg', caption: '第二张' }] },
@@ -106,9 +108,24 @@ const retells = [
 const qas = [fixture].concat(notes, retells);
 const DATA = { qa: qas };
 const KINDS = ['draw', 'steps', 'tree', 'web', 'flow', 'compare', 'cause', 'analogy', 'layers', 'instance', 'timeline', 'scale', 'formula', 'chart'];
+// 页面里假装的 DSH 模型目录（/api/models 的响应）：两个 provider、三个模型，只有一个带思考强度
+const MODELS = {
+  ok: true,
+  baseline: { provider: 'p1', model: 'm1' },
+  catalog: {
+    default: { provider: 'p1', model: 'm1' },
+    routableProviders: ['p1', 'p2'],
+    groups: [
+      { id: 'p1', name: 'Provider One', models: [{ id: 'm1', name: 'Model One', reasoning: { efforts: [{ id: 'off', name: 'Off' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' }], defaultEffort: 'high' } }] },
+      { id: 'p2', name: 'Provider Two', models: [{ id: 'm2', name: 'Model Two' }] },
+    ],
+    failures: [],
+  },
+};
 
 const probe = `<script>
 window.__VL_DATA = ${JSON.stringify(DATA).replace(/</g, '\\u003c')};
+window.__VL_MODELS = ${JSON.stringify(MODELS).replace(/</g, '\\u003c')};
 window.__VL_ERRORS = [];
 window.__VL_COURSE = false;
 window.__VL_PARTS = [];
@@ -250,6 +267,25 @@ const runner = `<script>
       if (edge && (er.right > sr.right + 2 || er.left < sr.left - 2)) out.push({ where: '压字', kind: '出到图外的字没拉回来', detail: '' });
     },
     () => {
+      // 分页图里被新格子完整盖住的旧字：不该被 relax 挪出来（不然翻到第二页后，旧数字会“复活”到图里别处）
+      const fig = [...sample().querySelectorAll('.view-fig')].find((f) => f.textContent.includes('旧值让位给新值'));
+      if (!fig) { out.push({ where: '分页盖旧字', kind: '分页旧值的样例没画出来', detail: '' }); return; }
+      const txt = [...fig.querySelectorAll('text')].find((t) => t.textContent.trim() === '6');
+      if (!txt) { out.push({ where: '分页盖旧字', kind: '旧数字 6 不见了', detail: '' }); return; }
+      if (txt.getAttribute('x') !== '90' || txt.getAttribute('y') !== '62') out.push({ where: '分页盖旧字', kind: '被新格子盖住的旧字被挪走了（会凭空多出一个旧值）', detail: txt.getAttribute('x') + ',' + txt.getAttribute('y') });
+      const st = fig.querySelector('.st');
+      const dots = st ? [...st.querySelectorAll('.st-dot')] : [];
+      if (dots.length !== 2) { out.push({ where: '分页盖旧字', kind: '样例没有两页', detail: String(dots.length) }); return; }
+      dots[1].click();
+      if (txt.getAttribute('x') !== '90' || txt.getAttribute('y') !== '62') out.push({ where: '分页盖旧字', kind: '翻到第二页，旧字被挪出来了', detail: txt.getAttribute('x') + ',' + txt.getAttribute('y') });
+      const cell = fig.querySelector('.st-pic g[data-step="2"] rect');
+      if (cell) {
+        const a = txt.getBoundingClientRect(), b = cell.getBoundingClientRect();
+        if (!(b.left <= a.left + 1 && b.right >= a.right - 1 && b.top <= a.top + 1 && b.bottom >= a.bottom - 1)) out.push({ where: '分页盖旧字', kind: '第二页的格子没有完整盖住旧字', detail: '' });
+      }
+      dots[0].click();
+    },
+    () => {
       // 答案卡片缩放：− / + / 滑杆 / 点百分比复位；卡片宽的高的按同一比例变、不会重排，侧栏备注卡片仍对得准
       const a = sample();
       const zr = document.getElementById('zoom-range'), zval = document.getElementById('zoom-reset');
@@ -289,6 +325,72 @@ const runner = `<script>
       if (!fig.textContent.includes('甲一直涨')) out.push({ where: '数据图', kind: '数据图下面的 note 没显示', detail: '' });
       if (svg.getBoundingClientRect().width > fig.getBoundingClientRect().width + 2) out.push({ where: '数据图', kind: '数据图比回答区宽', detail: '' });
       if (svg.querySelectorAll('path, line, rect').length < 4) out.push({ where: '数据图', kind: '数据图里没有画出来的东西', detail: '' });
+    },
+    () => {
+      // 对话框里的回答模型 / 思考强度：输入框里的小标签 + 上方浮层菜单（不另占一行）
+      const chip = document.getElementById('model-chip');
+      const nameEl = document.getElementById('model-chip-name');
+      const pop = document.getElementById('model-pop');
+      if (!chip || chip.hidden) { out.push({ where: '模型选择', kind: '输入框里没有回答模型的标签', detail: '' }); return; }
+      if (nameEl.textContent !== 'Model One') out.push({ where: '模型选择', kind: '默认时标签没显示当前模型名', detail: nameEl.textContent });
+      if (!pop.hidden) out.push({ where: '模型选择', kind: '没点开就露出菜单', detail: '' });
+      // 标签在输入框这一行里，不把输入框撑高
+      const row = chip.closest('.ask-row');
+      const rowRect = row.getBoundingClientRect();
+      const taRect = document.getElementById('ask-input').getBoundingClientRect();
+      const rowStyle = getComputedStyle(row);
+      const rowExtra = (parseFloat(rowStyle.paddingTop) + parseFloat(rowStyle.paddingBottom) + parseFloat(rowStyle.borderTopWidth) + parseFloat(rowStyle.borderBottomWidth)) * (row.currentCSSZoom || 1);
+      if (rowRect.height > taRect.height + rowExtra + 2) out.push({ where: '模型选择', kind: '模型标签把输入框撑高了', detail: Math.round(rowRect.height) + ' / textarea ' + Math.round(taRect.height) + ' + ' + Math.round(rowExtra) });
+      const items = () => [...pop.querySelectorAll('.mpop-i')];
+      const item = (needle) => items().find((b) => (b.textContent || '').includes(needle));
+      const modelItem = (needle) => items().find((b) => b.dataset.mp === 'model' && (b.textContent || '').includes(needle));
+      const readStored = () => { try { return JSON.parse(localStorage.getItem('dvl-model') || 'null'); } catch { return null; } };
+      // 点标签 → 菜单在输入框上方，按 provider 分组
+      chip.click();
+      if (pop.hidden) { out.push({ where: '模型选择', kind: '点标签没弹出模型菜单', detail: '' }); return; }
+      if (pop.getBoundingClientRect().bottom > rowRect.top + 2) out.push({ where: '模型选择', kind: '模型菜单没有浮在输入框上方', detail: '' });
+      const groups = [...pop.querySelectorAll('.mpop-grp')].map((el) => el.textContent);
+      if (groups.join(',') !== 'Provider One,Provider Two') out.push({ where: '模型选择', kind: '没有按 DSH 的 provider 分组', detail: groups.join(',') });
+      if (!item('跟随 DSH 默认') || !item('跟随 DSH 默认').classList.contains('on')) out.push({ where: '模型选择', kind: '默认项不对', detail: '' });
+      if (items().length !== 3) out.push({ where: '模型选择', kind: '菜单里的条目数量不对', detail: items().map((b) => b.textContent).join(' | ') });
+      const one = modelItem('Model One');
+      if (!one || !one.querySelector('.mpop-more')) out.push({ where: '模型选择', kind: '带思考强度的模型没有「可进一层」的标记', detail: '' });
+      // 点带思考强度的模型 → 进思考强度这一层
+      one.click();
+      if (pop.hidden) out.push({ where: '模型选择', kind: '点带思考强度的模型，菜单不该直接关掉', detail: '' });
+      if ((pop.querySelector('.mpop-head b') || {}).textContent !== 'Model One') out.push({ where: '模型选择', kind: '思考强度这一层没有模型名', detail: '' });
+      const effortIds = items().map((b) => (b.dataset.mp === 'effort' ? b.dataset.e : '?'));
+      if (effortIds.join(',') !== ',off,high,max') out.push({ where: '模型选择', kind: '思考强度选项不对', detail: effortIds.join(',') });
+      if (!item('默认（High）') || !item('默认（High）').classList.contains('on')) out.push({ where: '模型选择', kind: '默认思考强度没有标出模型默认', detail: '' });
+      let stored = readStored();
+      if (!stored || stored.provider !== 'p1' || stored.model !== 'm1' || stored.reasoningEffort) out.push({ where: '模型选择', kind: '选模型后 localStorage 不对', detail: JSON.stringify(stored) });
+      // 选思考强度 max → 关菜单、标签改成「Model One · Max」
+      item('Max').click();
+      if (!pop.hidden) out.push({ where: '模型选择', kind: '选完思考强度菜单没关', detail: '' });
+      if (nameEl.textContent !== 'Model One · Max') out.push({ where: '模型选择', kind: '标签没显示模型与思考强度', detail: nameEl.textContent });
+      stored = readStored();
+      if (!stored || stored.reasoningEffort !== 'max') out.push({ where: '模型选择', kind: '思考强度没记下来', detail: JSON.stringify(stored) });
+      // 再打开 → 选没思考强度的 Model Two → 直接选完关菜单，effort 清掉
+      chip.click();
+      if (!modelItem('Model One') || !modelItem('Model One').classList.contains('on')) out.push({ where: '模型选择', kind: '再打开的菜单没标出当前模型', detail: '' });
+      modelItem('Model Two').click();
+      if (!pop.hidden) out.push({ where: '模型选择', kind: '选没有思考强度的模型后菜单没关', detail: '' });
+      if (nameEl.textContent !== 'Model Two') out.push({ where: '模型选择', kind: '换成 Model Two 后标签不对', detail: nameEl.textContent });
+      stored = readStored();
+      if (!stored || stored.provider !== 'p2' || stored.model !== 'm2' || stored.reasoningEffort) out.push({ where: '模型选择', kind: '换成不支持的模型后记录不对', detail: JSON.stringify(stored) });
+      // 打开 → 点 Model One 进第二层 → ‹ 返回 → Esc 关掉
+      chip.click();
+      modelItem('Model One').click();
+      pop.querySelector('.mpop-back').click();
+      if (!pop.querySelector('.mpop-grp')) out.push({ where: '模型选择', kind: '思考强度这层的「‹」没回到模型列表', detail: '' });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      if (!pop.hidden) out.push({ where: '模型选择', kind: 'Esc 没关掉模型菜单', detail: '' });
+      // 打开 → 点「跟随 DSH 默认」→ 清掉记录、标签回到默认模型
+      chip.click();
+      item('跟随 DSH 默认').click();
+      if (localStorage.getItem('dvl-model') != null) out.push({ where: '模型选择', kind: '选回默认没清掉记录', detail: String(localStorage.getItem('dvl-model')) });
+      if (nameEl.textContent !== 'Model One') out.push({ where: '模型选择', kind: '选回默认后标签没回到默认模型', detail: nameEl.textContent });
+      if (!pop.hidden) out.push({ where: '模型选择', kind: '选回默认后菜单没关', detail: '' });
     },
     () => {
       // 一张图分几页亮出来：只有一张图；第一页只有底子，翻一页多一样，只在第 2 页的那圈到第 3 页藏起来；最后停在第 2 页，看重画后还在不在
@@ -797,7 +899,7 @@ for (const [label, size] of [['宽屏', '1500,900'], ['中等窗口', '1143,1000
   const issues = JSON.parse(m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
   const seen = new Set();
   const uniq = issues.filter((x) => { const k = x.where + x.kind + x.detail; if (seen.has(k)) return false; seen.add(k); return true; });
-  if (!uniq.length) { console.log(`${label}（${size.replace(',', '×')}）：没问题。自己画的图和现成格式都画出来了，边讲边画的图话在图里、翻过去变淡；备注对齐、能点开、单击能展开成整页、能标颜色；左边的目录只列页、一页一行、备注页缩进、不贴正文；没有备注的页在窗口正中，大窗口里跟着放大；能标记、能取消标记、问题里也能标记、能加新备注；地图一页一块、能跳，标记在地图里、点了能跳到那处标记，按住右键能拖动地图；「返回」能一步步退回去，往上走不多记步，直接打开的备注页一层层往上，退到头带人出项目；复述图标、复述页、收进思维模型、复述合集、新开复述都对；备注能删，点两下才删，连同下面挂着的一起删；图上压在一起的字会自己让开、出到图外的字会拉回来，没压着的不动；答案卡片能调大小（−/+ 每次 5%、滑杆 50–200%、点百分比回 100%、Ctrl+滚轮），缩小时备注卡片还对得准；数据图（chart）用 Vega-Lite 画出来、轴名和图例都在，页面重画后还在。`); continue; }
+  if (!uniq.length) { console.log(`${label}（${size.replace(',', '×')}）：没问题。自己画的图和现成格式都画出来了，边讲边画的图话在图里、翻过去变淡；备注对齐、能点开、单击能展开成整页、能标颜色；左边的目录只列页、一页一行、备注页缩进、不贴正文；没有备注的页在窗口正中，大窗口里跟着放大；能标记、能取消标记、问题里也能标记、能加新备注；地图一页一块、能跳，标记在地图里、点了能跳到那处标记，按住右键能拖动地图；「返回」能一步步退回去，往上走不多记步，直接打开的备注页一层层往上，退到头带人出项目；复述图标、复述页、收进思维模型、复述合集、新开复述都对；备注能删，点两下才删，连同下面挂着的一起删；图上压在一起的字会自己让开、出到图外的字会拉回来，没压着的不动；答案卡片能调大小（−/+ 每次 5%、滑杆 50–200%、点百分比回 100%、Ctrl+滚轮），缩小时备注卡片还对得准；数据图（chart）用 Vega-Lite 画出来、轴名和图例都在，页面重画后还在；对话框里的回答模型按 DSH 目录分组，选了模型出思考强度（默认项标模型默认），改选写 localStorage，选回默认清掉。`); continue; }
   total += uniq.length;
   console.log(`${label}（${size.replace(',', '×')}）：${uniq.length} 处问题`);
   for (const x of uniq) console.log(`- [${x.where}] ${x.kind}${x.detail ? '：' + x.detail : ''}`);

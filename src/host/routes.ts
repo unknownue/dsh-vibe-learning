@@ -5,7 +5,8 @@ import { Readable } from "node:stream";
 
 import { defaultDataDir, isLoopbackAddress, isLoopbackHost } from "./config";
 import { ROUTE_BASE, VENDOR_TYPES, html, json, messageOf, methodNotAllowed, notFound } from "./http";
-import { errorCodeOf, streamAnswer, type LlmHost } from "./llm";
+import { errorCodeOf, streamAnswer, type LlmHost, type ModelRoute } from "./llm";
+import type { ModelCatalogApi } from "./models";
 import { codeRev, homeHtml, readSpec, readTopicSpec, themeOf, topicHtml } from "./pages";
 import type { StorageSettingsApi } from "./storage-settings";
 import {
@@ -41,6 +42,8 @@ export interface RouteDeps {
   log: (message: string) => void;
   /** Storage-location settings behind the DSH Settings page (absent in tests → read-only default). */
   settings?: StorageSettingsApi;
+  /** DSH's model catalog for the page's per-answer model picker. */
+  models?: ModelCatalogApi;
 }
 
 interface Fence {
@@ -101,6 +104,17 @@ function stringOf(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+/** The optional per-answer route posted by the page's model selector. Anything malformed is ignored. */
+function routeOf(value: unknown): ModelRoute | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const record = value as Record<string, unknown>;
+  const provider = typeof record.provider === "string" ? record.provider.trim() : "";
+  const model = typeof record.model === "string" ? record.model.trim() : "";
+  if (provider === "" || model === "" || provider.length > 200 || model.length > 200) return undefined;
+  const effort = typeof record.reasoningEffort === "string" ? record.reasoningEffort.trim() : "";
+  return effort === "" ? { provider, model } : { provider, model, reasoningEffort: effort.slice(0, 100) };
+}
+
 /**
  * The Node request handler for every route this bundle owns.
  *
@@ -112,6 +126,22 @@ export function createHandler(deps: RouteDeps) {
   const spec = readSpec(deps.assetsDir);
   const topicSpec = readTopicSpec(deps.assetsDir);
   const runs = new Map<string, Set<AbortController>>();
+
+  /** DSH's model catalogue for the page's model picker; both the home-level and per-project API serve it. */
+  const modelsResponse = async (): Promise<unknown> => {
+    if (!deps.models) return { ok: false, error: "unavailable" };
+    try {
+      const view = await deps.models.read();
+      const catalog = (view.catalog ?? {}) as { groups?: Array<{ models?: unknown[] }> };
+      const groups = Array.isArray(catalog.groups) ? catalog.groups : [];
+      const count = groups.reduce((n, group) => n + (Array.isArray(group?.models) ? group.models.length : 0), 0);
+      deps.log(`models: ${groups.length} providers, ${count} models, baseline=${view.baseline ? `${view.baseline.provider}/${view.baseline.model}` : "none"}`);
+      return { ok: true, ...view };
+    } catch (error) {
+      deps.log(`models: ${messageOf(error)}`);
+      return { ok: false, error: messageOf(error) };
+    }
+  };
 
   const track = (slug: string, controller: AbortController): (() => void) => {
     const set = runs.get(slug) ?? new Set<AbortController>();
@@ -151,7 +181,7 @@ export function createHandler(deps: RouteDeps) {
   };
 
   const ask = async (req: IncomingMessage, res: ServerResponse, slug: string): Promise<void> => {
-    const body = (await readBody(req, res)) as { turns?: unknown } | undefined;
+    const body = (await readBody(req, res)) as { turns?: unknown; route?: unknown } | undefined;
     if (body === undefined) return;
     const raw = Array.isArray(body?.turns) ? body.turns : [];
     const turns = raw
@@ -162,6 +192,7 @@ export function createHandler(deps: RouteDeps) {
       send(res, json(400, { error: "turns" }));
       return;
     }
+    const route = routeOf(body?.route);
 
     const controller = new AbortController();
     const untrack = track(slug, controller);
@@ -186,6 +217,7 @@ export function createHandler(deps: RouteDeps) {
           config: deps.config,
           system: SYSTEM,
           prompt: flatten(turns),
+          route,
           signal: controller.signal,
           trace: (line) => deps.log(`ask ${slug}: ${line}`),
         },
@@ -282,6 +314,10 @@ export function createHandler(deps: RouteDeps) {
         send(res, json(200, { slug: created.slug }));
         return;
       }
+      if (method === "GET" && parts[1] === "models") {
+        send(res, json(200, await modelsResponse()));
+        return;
+      }
       if (parts[1] === "storage-settings") {
         if (method === "GET") {
           send(
@@ -339,6 +375,11 @@ export function createHandler(deps: RouteDeps) {
     if (parts[1] !== "api" || parts.length !== 3) return send(res, notFound());
 
     switch (`${method} ${parts[2]}`) {
+      // 页面挂在 /dsh-vibe-learning/<slug>/ 下，它的相对地址 api/models 落在这里
+      case "GET models": {
+        send(res, json(200, await modelsResponse()));
+        return;
+      }
       case "GET rev": {
         send(res, json(200, revOf(deps.dataDir, slug, pageRev)));
         return;

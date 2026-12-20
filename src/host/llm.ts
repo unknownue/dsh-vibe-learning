@@ -128,6 +128,8 @@ export interface CallInput {
   config: ResolvedConfig;
   system: string;
   prompt: string;
+  /** One-call route chosen in the page (model selector); falls back to the configured / agent default. */
+  route?: ModelRoute;
   signal?: AbortSignal;
   /** Optional one-line trace of the raw chunk shapes, for diagnosing adapters. */
   trace?: (line: string) => void;
@@ -140,7 +142,7 @@ export interface CallResult {
 }
 
 async function runStream(input: CallInput, onDelta?: (delta: string) => void): Promise<CallResult> {
-  const route = resolveRoute(input.host, input.config);
+  const route = input.route ?? resolveRoute(input.host, input.config);
   const llm = llmOf(input.host);
   const { signal, timedOut } = combinedSignal(input.signal, input.config.timeoutMs);
   const callConfig: Record<string, unknown> = {

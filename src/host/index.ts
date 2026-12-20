@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 
 import { assetsDir, createLogger, resolveConfig } from "./config";
 import { ROUTE_BASE } from "./http";
+import { createModelCatalog } from "./models";
 import { readSpec, readTopicSpec } from "./pages";
 import { createHandler } from "./routes";
 import { createStorageSettings } from "./storage-settings";
@@ -39,6 +40,7 @@ export function apply(ctx: any, raw: RawConfig = {}): void {
     assetsDir: assets,
     log,
     settings: createStorageSettings(ctx, raw, config),
+    models: createModelCatalog(ctx, config),
   });
 
   ctx.effect(

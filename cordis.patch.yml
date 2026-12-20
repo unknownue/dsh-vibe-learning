@@ -13,10 +13,13 @@
     - id: vibe-learning
       name: 'dsh-vibe-learning'
       config:
-        # Empty provider/model = the current agent default selection.
+        # Empty provider/model = the current agent default selection. The answer composer's
+        # model picker reuses DSH's catalogue (modelController.catalog) and overrides the
+        # route per answer from the page without editing this file.
         provider: ''
         model: ''
-        # Empty = the model's own default reasoning effort.
+        # Empty = the model's own default reasoning effort. The composer can pick a reasoning
+        # effort per answer from the model's DSH reasoning options; this is only the fallback.
         reasoningEffort: ''
         # A tutor answer is a few hundred tokens, but reasoning counts here too:
         # a reasoning-only budget produces an empty answer.

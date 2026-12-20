@@ -268,6 +268,28 @@ button.trail-i:hover { color: var(--accent); }
 #ask-input:placeholder-shown ~ #btn-send, .send:disabled { background: color-mix(in srgb, var(--ink-3) 28%, var(--paper)); color: var(--sheet); cursor: default; transform: none; }
 .send.stop { background: var(--ink); color: var(--sheet); }
 #ask-status { margin-top: 6px; }
+/* 回答模型：输入框里左边一个小标签（和 DSH 的输入框模型选择一样不另占一行），点开在输入框上方弹菜单 */
+.mchip { flex: none; display: inline-flex; align-items: center; gap: 3px; align-self: flex-end; max-width: 230px; height: 30px; margin-bottom: 2px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-3); font: inherit; font-size: 12.5px; line-height: 1.2; cursor: pointer; }
+.mchip[hidden] { display: none; }
+.mchip:hover, .mchip[aria-expanded="true"] { background: var(--code-bg); color: var(--ink-2); }
+.mchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mchip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mchip-caret { flex: none; opacity: .8; }
+.mpop { position: fixed; z-index: 65; box-sizing: border-box; width: min(320px, calc(100vw - 16px)); overflow-y: auto; padding: 6px; border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); box-shadow: var(--shadow); color: var(--ink); }
+.mpop[hidden] { display: none; }
+.mpop-grp { padding: 8px 8px 4px; color: var(--ink-3); font-size: 11.5px; }
+.mpop-i { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 0 6px; width: 100%; box-sizing: border-box; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 13.5px; line-height: 1.35; text-align: left; cursor: pointer; }
+.mpop-i:hover, .mpop-i:focus-visible { background: var(--code-bg); outline: none; }
+.mpop-i.on { background: var(--accent-soft); }
+.mpop-name { min-width: 0; overflow-wrap: anywhere; }
+.mpop-desc { grid-column: 1 / -1; color: var(--ink-3); font-size: 11.5px; line-height: 1.4; }
+.mpop-ck { flex: none; color: var(--accent); font-size: 12px; }
+.mpop-more { flex: none; color: var(--ink-3); font-size: 14px; line-height: 1; }
+.mpop-head { display: flex; align-items: center; gap: 6px; padding: 2px 2px 6px; }
+.mpop-head b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpop-back { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); font-size: 17px; line-height: 1; cursor: pointer; }
+.mpop-back:hover { background: var(--code-bg); }
+@media (max-width: 720px) { .mchip { max-width: 120px; padding: 0 4px; } }
 
 /* ---------- 选中一段：问 Claude、标记 ---------- */
 mark.hl { background: var(--marker); color: var(--marker-ink); border-radius: 2px; cursor: pointer; }
@@ -659,6 +681,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       <div class="grid"><div class="composer-in">
         <div class="ask-row">
           <label class="sr" for="ask-input">你的问题</label>
+          <button type="button" class="mchip" id="model-chip" aria-haspopup="menu" aria-expanded="false" hidden><span class="mchip-name" id="model-chip-name"></span><svg class="mchip-caret" viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <textarea id="ask-input" rows="1" placeholder="想到什么就问"></textarea>
           <button type="button" class="send stop" id="btn-stop" title="停止回答" aria-label="停止回答" hidden><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg></button>
           <button type="submit" class="send" id="btn-send" title="问（Enter）" aria-label="问"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -673,6 +696,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
 <div class="cpop" id="cpop" role="menu" aria-label="给这一页标颜色" hidden></div>
 <div class="modal" id="modal" hidden><div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><b id="modal-title"></b><button type="button" class="btn sm" id="modal-close">关闭</button></div><div class="modal-body" id="modal-body"></div></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
+<div class="mpop" id="model-pop" role="menu" aria-label="回答模型与思考强度" hidden></div>
 <div class="vid" id="vid" hidden><div class="vid-head" id="vid-head"><b id="vid-title">视频</b><button type="button" class="btn sm" id="vid-size">放大</button><button type="button" class="btn sm" id="vid-close">关闭</button></div><video id="vid-el" controls preload="none" playsinline></video></div>
 
 <script src="../_vendor/marked.min.js"></script>
@@ -1031,14 +1055,95 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       const solid = (el) => { const f = getComputedStyle(el).fill; return f !== 'none' && f !== 'transparent' && f !== 'rgba(0, 0, 0, 0)'; };
       const all = [...svg.querySelectorAll('*')];
       const order = new Map(all.map((el, i) => [el, i]));
-      const texts = [...svg.querySelectorAll('text')].filter((t) => !outside(t) && on(t) && String(t.textContent || '').trim() !== '');
+      // 分页亮的那张图（<div class="st-pic"> 里的 svg）：每样东西只在它标的页亮着（data-step / data-say），
+      // 不同页里的字不算压在一起；「后画一个实心格子把旧字盖住」在分页图里常是故意的（旧值让位给新值）：
+      // 被完整盖住的字当它不在，不挪出来。别的图（一张图的 draw、一页一张 svg 的 steps）照旧全算、盖住了就挪。
+      const layer = !!svg.closest('.st-pic');
+      const dots = layer && svg.closest('.st') ? svg.closest('.st').querySelectorAll('.st-dot').length : 0;
+      const N = Math.max(1, dots);
+      const FULL = N >= 31 ? -1 : (1 << N) - 1;
+      const masks = new Map();
+      const maskOf = (el) => {
+        if (!layer) return FULL;
+        if (masks.has(el)) return masks.get(el);
+        let m = FULL;
+        for (let n = el; n && n !== svg; n = n.parentElement) {
+          if (!n.getAttribute) break;
+          if (n.hasAttribute('data-step')) {
+            const mm = /^\s*(\d+)(?:\s*-\s*(\d+))?\s*$/.exec(n.getAttribute('data-step'));
+            if (mm) {
+              const a = Math.max(1, +mm[1]); const b = mm[2] == null ? N : Math.min(N, +mm[2]);
+              let r = 0;
+              for (let k = a; k <= b; k++) r |= 1 << (k - 1);
+              m &= r;
+            }
+          }
+          if (n.hasAttribute('data-say')) {
+            const v = +n.getAttribute('data-say');
+            if (isFinite(v)) {
+              let r = 0;
+              for (let k = Math.max(1, v); k <= N; k++) r |= 1 << (k - 1);
+              m &= r;
+            }
+          }
+        }
+        masks.set(el, m);
+        return m;
+      };
+      let texts = [...svg.querySelectorAll('text')].filter((t) => !outside(t) && on(t) && String(t.textContent || '').trim() !== '');
       if (!texts.length) return;
       // 实心图形（格子、框；箭头、圈线是 stroke 不算）。排在字后面的会盖住先写的字
       const solids = [...svg.querySelectorAll('rect, circle, ellipse, polygon, path, image, use')].filter((s) => !outside(s) && on(s) && (s.tagName === 'image' || s.tagName === 'use' || solid(s)));
+      // 分页图里同一位置、同一批页上写了两段字（比如表格一格先写 2 又写 3，旧的没删）：
+      // 后写的当新值，把先写的同名同位的旧值隐掉，不然「2」「3」会被挤成「23」。
+      if (layer) {
+        const same = new Map();
+        for (const t of texts) {
+          const xe = t.getAttribute('x'); const ye = t.getAttribute('y');
+          if (xe == null || ye == null) continue;
+          const key = (+xe) + ',' + (+ye);
+          if (!same.has(key)) same.set(key, []);
+          same.get(key).push(t);
+        }
+        for (const list of same.values()) {
+          for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+            if (maskOf(list[i]) && maskOf(list[i]) === maskOf(list[j])) { list[i].style.display = 'none'; break; }
+          }
+        }
+        texts = texts.filter((t) => t.style.display !== 'none');
+        if (!texts.length) return;
+      }
       const box = (el) => el.getBoundingClientRect();
       const hit = (a, b, pad) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > pad && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > pad;
       const moved = (a, dx, dy) => ({ left: a.left + dx, right: a.right + dx, top: a.top + dy, bottom: a.bottom + dy });
+      const hides = (s, t) => { const a = box(s), b = box(t); return a.left <= b.left + 1 && a.top <= b.top + 1 && a.right >= b.right - 1 && a.bottom >= b.bottom - 1; };
+      // 分页图里每段字真正亮着的页（去掉被后画实心形状完整盖住的页）；位图为 0 的字当它不在
+      const eff = new Map();
+      if (layer) {
+        for (const t of texts) {
+          let m = maskOf(t); let hidden = 0;
+          if (m) for (const s of solids) {
+            if (order.get(s) <= order.get(t)) continue;
+            const ms = maskOf(s);
+            if (ms & m && hides(s, t)) hidden |= ms;
+          }
+          eff.set(t, m & ~hidden & FULL);
+        }
+      }
+      const live = layer ? texts.filter((t) => eff.get(t) !== 0) : texts;
+      if (!live.length) return;
       const covered = (t) => solids.some((s) => order.get(s) > order.get(t) && hit(box(s), box(t), GAP));
+      // 分页图：同一步里被后画形状压住一部分（没盖全，所以还看得见）的字
+      const partCovered = (t) => {
+        const m = eff.get(t);
+        if (!m) return false;
+        for (const s of solids) {
+          if (order.get(s) <= order.get(t)) continue;
+          if (!(maskOf(s) & m)) continue;
+          if (hit(box(s), box(t), GAP) && !hides(s, t)) return true;
+        }
+        return false;
+      };
       // 改 x/y 挪字。页面会把整张图缩放（窗口宽度、答案缩放），字也可能在 <g> 里：
       // 先把 x/y 各加 1 量出一个单位是多少屏幕像素，再换算要挪的像素
       const shift = (el, dx, dy) => {
@@ -1057,8 +1162,9 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       };
       const tryMove = (target) => {
         const cur = box(target);
-        const others = texts.filter((o) => o !== target).map(box);
-        const blocks = solids.map(box);
+        const m = layer ? eff.get(target) : FULL;
+        const others = live.filter((o) => o !== target && (!layer || (eff.get(o) & m))).map(box);
+        const blocks = solids.filter((s) => !layer || ((maskOf(s) & m) !== 0 && order.get(s) > order.get(target))).map(box);
         const reach = Math.round(Math.max(sr.width, sr.height) * 0.5);
         const cands = [];
         for (let dy = -reach; dy <= reach; dy += STEP) for (let dx = -reach; dx <= reach; dx += STEP) {
@@ -1076,14 +1182,17 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
         return false;
       };
       const oob = (t) => { const r = box(t); return r.left < sr.left - 1 || r.top < sr.top - 1 || r.right > sr.right + 1 || r.bottom > sr.bottom + 1; };
+      // 分页图的 svg 是 overflow:visible，图和字写到 viewBox 下面一点也看得见（模型常把高度估小）；只把左右出界的拉回来。
+      const oobX = (t) => { const r = box(t); return r.left < sr.left - 1 || r.right > sr.right + 1; };
       const stuck = new Set(); // 这段挪不动（比如多行 tspan 把坐标写死了）：记下来，别的冲突接着修
       for (let round = 0; round < 40; round++) {
         // 被后画的实心图形盖住的字完全看不见，先挪它；出到 viewBox 外面的字也拉回来
-        const hidden = texts.find((t) => !stuck.has(t) && (covered(t) || oob(t)));
+        const hidden = live.find((t) => !stuck.has(t) && ((layer ? partCovered(t) : covered(t)) || (layer ? oobX(t) : oob(t))));
         if (hidden) { if (tryMove(hidden)) continue; stuck.add(hidden); continue; }
         let pair = null;
-        for (let i = 0; i < texts.length && !pair; i++) for (let j = i + 1; j < texts.length; j++) {
-          if (hit(box(texts[i]), box(texts[j]), GAP) && (!stuck.has(texts[i]) || !stuck.has(texts[j]))) { pair = [texts[i], texts[j]]; break; }
+        for (let i = 0; i < live.length && !pair; i++) for (let j = i + 1; j < live.length; j++) {
+          if (layer && !(eff.get(live[i]) & eff.get(live[j]))) continue;
+          if (hit(box(live[i]), box(live[j]), GAP) && (!stuck.has(live[i]) || !stuck.has(live[j]))) { pair = [live[i], live[j]]; break; }
         }
         if (!pair) return;
         // 两段字压在一起时挪占地方小的那段
@@ -2021,6 +2130,221 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     toastTimer = setTimeout(() => { el.hidden = true; }, 3600);
   }
 
+  // ---------- 对话框里的回答模型 / 思考强度（复用 DSH 的模型目录） ----------
+  // 模型、思考强度列表来自 DSH 的 modelController.catalog()（host 的 api/models）；
+  // 学习页只记住用户挑了哪个（localStorage 的 dvl-model，所有项目共用）。
+  // modelChoice 为 null → 发请求不带 route，宿主按原来的默认（插件配置或 DSH 默认）。
+  // 输入框左边的小标签就是当前模型（不额外占一行）；点开在输入框上方弹菜单：先按 provider 选模型，
+  // 带思考强度的模型再进一层选强度（‹ 返回）。
+  let MODELCAT = null;
+  let MODELS = [];
+  let MODEL_GROUPS = [];
+  let modelChoice = null;
+  let MPOP = { view: 'models', index: -1 };
+  const MODEL_STORE = 'dvl-model';
+
+  function readModelChoice() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(MODEL_STORE) || 'null');
+      if (raw && typeof raw === 'object' && typeof raw.provider === 'string' && typeof raw.model === 'string' && raw.provider !== '' && raw.model !== '') {
+        return typeof raw.reasoningEffort === 'string' && raw.reasoningEffort !== ''
+          ? { provider: raw.provider, model: raw.model, reasoningEffort: raw.reasoningEffort }
+          : { provider: raw.provider, model: raw.model };
+      }
+    } catch { /* 坏值当没选 */ }
+    return null;
+  }
+  function saveModelChoice() {
+    try {
+      if (modelChoice === null) localStorage.removeItem(MODEL_STORE);
+      else localStorage.setItem(MODEL_STORE, JSON.stringify(modelChoice));
+    } catch { /* 没有本地存储也能用 */ }
+  }
+  const modelEntryOf = (provider, model) => MODELS.find((m) => m.provider === provider && m.model === model) || null;
+  const modelEfforts = (m) => (m && m.reasoning && Array.isArray(m.reasoning.efforts) ? m.reasoning.efforts.filter((e) => e && typeof e.id === 'string') : []);
+  function effortNameOf(entry, id) {
+    if (!entry || !id) return '';
+    const hit = modelEfforts(entry).find((e) => e.id === id);
+    return hit ? hit.name || hit.id : id;
+  }
+  function syncModelUI() {
+    const chip = $('model-chip'), name = $('model-chip-name');
+    if (MODELCAT === null) { chip.hidden = true; return; }
+    const base = MODELCAT.baseline;
+    const baseEntry = base ? modelEntryOf(base.provider, base.model) : null;
+    let label = '回答模型', title = '选择回答模型';
+    if (modelChoice === null) {
+      const nm = baseEntry ? baseEntry.name : (base ? base.model : '');
+      const eff = base && base.reasoningEffort ? effortNameOf(baseEntry, base.reasoningEffort) : '';
+      if (nm) {
+        label = nm + (eff ? ' · ' + eff : '');
+        title = '回答模型：' + nm + (eff ? ' · 思考强度：' + eff : '') + '（跟随 DSH 默认）';
+      }
+    } else {
+      const entry = modelEntryOf(modelChoice.provider, modelChoice.model);
+      const nm = entry ? entry.name : modelChoice.model;
+      const eff = modelChoice.reasoningEffort ? effortNameOf(entry, modelChoice.reasoningEffort) : '';
+      label = nm + (eff ? ' · ' + eff : '');
+      title = '回答模型：' + nm + ' · 思考强度：' + (eff || '默认');
+    }
+    name.textContent = label;
+    chip.title = title + '；点击修改';
+    chip.setAttribute('aria-label', title + '；点击修改');
+    chip.hidden = false;
+  }
+  function fillModels() {
+    MODELS = [];
+    MODEL_GROUPS = [];
+    const groups = MODELCAT && MODELCAT.catalog && Array.isArray(MODELCAT.catalog.groups) ? MODELCAT.catalog.groups : [];
+    for (const g of groups) {
+      if (!g || !Array.isArray(g.models) || !g.models.length) continue;
+      const item = { name: g.name || g.id || '', items: [] };
+      for (const m of g.models) {
+        if (!m || typeof m.id !== 'string' || m.id === '') continue;
+        MODELS.push({ provider: String(g.id || ''), model: m.id, name: m.name || m.id, desc: m.description || '', reasoning: m.reasoning || null });
+        item.items.push(MODELS.length - 1);
+      }
+      if (item.items.length) MODEL_GROUPS.push(item);
+    }
+    if (!MODELS.length) { $('model-chip').hidden = true; return; }
+    modelChoice = readModelChoice();
+    if (modelChoice !== null) {
+      const entry = modelEntryOf(modelChoice.provider, modelChoice.model);
+      if (entry === null) { modelChoice = null; saveModelChoice(); }
+      else if (modelChoice.reasoningEffort && !modelEfforts(entry).some((e) => e.id === modelChoice.reasoningEffort)) { delete modelChoice.reasoningEffort; saveModelChoice(); }
+    }
+    syncModelUI();
+  }
+  async function loadModels() {
+    let data = null;
+    if (window.__VL_MODELS) data = window.__VL_MODELS;
+    else {
+      try {
+        const r = await fetch('api/models', { cache: 'no-store' });
+        if (r.ok) data = await r.json();
+      } catch { data = null; }
+    }
+    if (!data || data.ok === false || !data.catalog) { closeModelPop(); $('model-chip').hidden = true; MODELCAT = null; return; }
+    MODELCAT = data;
+    fillModels();
+  }
+
+  // ---- 模型菜单（浮层；fixed 定位在输入框左边的模型标签上方） ----
+  function renderModelPop() {
+    const pop = $('model-pop');
+    pop.innerHTML = '';
+    const mk = (act, attrs, name, desc, checked, more) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mpop-i' + (checked ? ' on' : '');
+      b.dataset.mp = act;
+      for (const k of Object.keys(attrs || {})) b.dataset[k] = attrs[k];
+      b.setAttribute('role', 'menuitemradio');
+      b.setAttribute('aria-checked', checked ? 'true' : 'false');
+      const nm = document.createElement('span'); nm.className = 'mpop-name'; nm.textContent = name; b.appendChild(nm);
+      if (checked) { const c = document.createElement('span'); c.className = 'mpop-ck'; c.textContent = '✓'; b.appendChild(c); }
+      if (more) { const c = document.createElement('span'); c.className = 'mpop-more'; c.textContent = '›'; b.appendChild(c); }
+      if (desc) { const d = document.createElement('small'); d.className = 'mpop-desc'; d.textContent = desc; b.appendChild(d); }
+      return b;
+    };
+    if (MPOP.view === 'effort' && MODELS[MPOP.index]) {
+      const m = MODELS[MPOP.index];
+      const head = document.createElement('div'); head.className = 'mpop-head';
+      const back = document.createElement('button');
+      back.type = 'button'; back.className = 'mpop-back'; back.dataset.mp = 'back'; back.setAttribute('aria-label', '返回模型列表'); back.textContent = '‹';
+      const title = document.createElement('b'); title.textContent = m.name;
+      head.appendChild(back); head.appendChild(title); pop.appendChild(head);
+      const efforts = modelEfforts(m);
+      const def = m.reasoning && typeof m.reasoning.defaultEffort === 'string' ? m.reasoning.defaultEffort : '';
+      const defName = def ? ((efforts.find((e) => e.id === def) || {}).name || def) : '';
+      const cur = modelChoice && modelChoice.reasoningEffort ? modelChoice.reasoningEffort : '';
+      pop.appendChild(mk('effort', { e: '' }, '默认' + (defName ? '（' + defName + '）' : ''), '', cur === ''));
+      for (const e of efforts) pop.appendChild(mk('effort', { e: e.id }, e.name || e.id, e.description || '', cur === e.id));
+      return;
+    }
+    const base = MODELCAT && MODELCAT.baseline;
+    const baseEntry = base ? modelEntryOf(base.provider, base.model) : null;
+    const baseName = base ? (baseEntry ? baseEntry.name : base.model) : '';
+    pop.appendChild(mk('default', {}, '跟随 DSH 默认', baseName ? '当前默认：' + baseName : '', modelChoice === null));
+    for (const group of MODEL_GROUPS) {
+      const h = document.createElement('div'); h.className = 'mpop-grp'; h.textContent = group.name; pop.appendChild(h);
+      for (const i of group.items) {
+        const m = MODELS[i];
+        const on = modelChoice !== null && modelChoice.provider === m.provider && modelChoice.model === m.model;
+        pop.appendChild(mk('model', { i: String(i) }, m.name, m.desc, on, modelEfforts(m).length > 0));
+      }
+    }
+  }
+  function closeModelPop() {
+    const pop = $('model-pop');
+    if (pop.hidden) return;
+    pop.hidden = true;
+    pop.innerHTML = '';
+    $('model-chip').setAttribute('aria-expanded', 'false');
+  }
+  function openModelPop(view, index) {
+    MPOP = { view: view === 'effort' ? 'effort' : 'models', index: typeof index === 'number' ? index : -1 };
+    renderModelPop();
+    const chip = $('model-chip'), pop = $('model-pop');
+    const r = chip.getBoundingClientRect();
+    const box = chip.closest('.ask-row').getBoundingClientRect();
+    const w = Math.min(320, window.innerWidth - 16);
+    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    pop.style.bottom = Math.round(window.innerHeight - box.top + 8) + 'px';
+    pop.style.maxHeight = Math.max(120, Math.min(420, Math.round(box.top - 24))) + 'px';
+    pop.hidden = false;
+    chip.setAttribute('aria-expanded', 'true');
+    const focusOn = pop.querySelector('.mpop-i.on') || pop.querySelector('.mpop-i');
+    if (focusOn) focusOn.focus();
+  }
+  $('model-chip').addEventListener('click', () => {
+    if (MODELCAT === null) return;
+    if (!$('model-pop').hidden) { closeModelPop(); return; }
+    openModelPop('models', -1);
+  });
+  $('model-pop').addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-mp]') : null;
+    if (!b) return;
+    const act = b.dataset.mp;
+    if (act === 'back') {
+      MPOP = { view: 'models', index: -1 };
+      renderModelPop();
+      const on = $('model-pop').querySelector('.mpop-i.on') || $('model-pop').querySelector('.mpop-i');
+      if (on) on.focus();
+      return;
+    }
+    if (act === 'default') { modelChoice = null; saveModelChoice(); syncModelUI(); closeModelPop(); $('model-chip').focus(); return; }
+    if (act === 'model') {
+      const m = MODELS[+b.dataset.i];
+      if (!m) return;
+      modelChoice = { provider: m.provider, model: m.model };
+      if (modelEfforts(m).length) {
+        saveModelChoice(); syncModelUI();
+        MPOP = { view: 'effort', index: +b.dataset.i };
+        renderModelPop();
+        const on = $('model-pop').querySelector('.mpop-i.on') || $('model-pop').querySelector('.mpop-i');
+        if (on) on.focus();
+        return;
+      }
+      saveModelChoice(); syncModelUI(); closeModelPop(); $('model-chip').focus(); return;
+    }
+    if (act === 'effort' && modelChoice !== null) {
+      const v = b.dataset.e || '';
+      if (v === '') delete modelChoice.reasoningEffort; else modelChoice.reasoningEffort = v;
+      saveModelChoice(); syncModelUI(); closeModelPop(); $('model-chip').focus();
+    }
+  });
+  document.addEventListener('pointerdown', (e) => {
+    const pop = $('model-pop');
+    if (pop.hidden) return;
+    if (pop.contains(e.target) || $('model-chip').contains(e.target)) return;
+    closeModelPop();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('model-pop').hidden) { closeModelPop(); $('model-chip').focus(); }
+  });
+  window.addEventListener('resize', () => { if (!$('model-pop').hidden) closeModelPop(); });
+
   // ---------- 选中一段：加备注、标记 ----------
   // 标记和备注都存成那段在文字里的位置（start、end）和原文；重画后按位置再标上，位置对不上就按原文找。
   // 回答里的标记存在 marks，问题里的存在 qmarks；备注只能从回答里长出来
@@ -2488,6 +2812,8 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   if (window.__VL_DATA) S.qas = arr(window.__VL_DATA.qa).slice().sort((a, b) => String(a.at).localeCompare(String(b.at)));
   show({});
   renderComposer();
+  // 模型目录：页面在 /dsh-vibe-learning/<slug>/ 下，相对地址 api/models 落到该项目的路由
+  loadModels();
 
   connectLocal().then((svc) => {
     S.sample = svc ? svc.sample : null;
@@ -2568,7 +2894,9 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       let end = null;
       let r;
       try {
-        r = await fetch('api/ask', Object.assign(body('POST', { turns }), { signal: opts.signal }));
+        const payload = { turns };
+        if (modelChoice !== null) payload.route = modelChoice;
+        r = await fetch('api/ask', Object.assign(body('POST', payload), { signal: opts.signal }));
       } catch { throw fail(aborted() ? 'cancelled' : 'service_down', { text }); }
       if (!r.ok || !r.body) throw fail('upstream_error', { text });
       const reader = r.body.getReader();
